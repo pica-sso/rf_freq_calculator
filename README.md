@@ -81,6 +81,7 @@ privacy.html    # 개인정보처리방침 (Google Play 개인정보처리방침
 CNAME           # 커스텀 도메인 freqcal.kro.kr (GitHub Pages)
 robots.txt      # 크롤러 허용 + sitemap 위치
 sitemap.xml     # 색인용 URL 목록
+ads.txt         # Google AdSense 승인 판매자 선언 (pub-1664575217953261)
 img/            # README 스크린샷 이미지
 
 # v0.x 레거시 (2026-12-10 개편 이후 index.html에서 더 이상 참조하지 않음.
@@ -90,9 +91,12 @@ script.js       # 구 버전 계산 로직 (version.json을 fetch해 푸터에 �
 version.json    # 구 버전 번호 표시용 (0.1.2)
 ```
 
-> 2026-12-10: 밝은 디자인 v1.0.0을 `master` 브랜치에 배포했습니다. AdSense 게시자 ID(`ca-pub-…`)는
-> 아직 발급 전이라 `index.html`의 광고 슬롯·`<head>` 로더는 주석 상태(점선 placeholder)로 두었습니다.
-> ID를 받으면 주석 3곳(로더, 본문 슬롯 2곳, 하단 배너)과 루트 `ads.txt`를 채우면 됩니다.
+> 2026-12-10: 밝은 디자인 v1.0.0을 `master` 브랜치에 배포했습니다.
+>
+> 2026-12-11: AdSense 게시자 ID `ca-pub-1664575217953261`을 반영했습니다. `<head>`의 `google-adsense-account` 메타와
+> `adsbygoogle.js` 로더를 활성화하고 사이트 루트에 `ads.txt`를 추가했습니다. 개별 광고 단위(`data-ad-slot`) ID는
+> 아직 없어서 본문 슬롯 2곳·하단 배너는 점선 placeholder로 두고, `<ins>` 코드만 `data-ad-client`를 채워 주석으로
+> 준비해 두었습니다. 단위 ID를 발급받으면 해당 주석을 풀고 `여기에_광고단위_ID`만 바꾸면 됩니다.
 
 ---
 

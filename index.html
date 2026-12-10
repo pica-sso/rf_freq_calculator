@@ -15,11 +15,14 @@
 
 <!--
   ============================================================
-  Google AdSense 신청 시: ① 아래 주석을 풀고 ca-pub- 뒤를 본인 게시자 ID로 바꾸세요.
+  Google AdSense 게시자 ID 적용 (2026-12-11)
+  사이트 심사·자동 광고는 이 로더 + google-adsense-account 메타 + 루트 ads.txt로 동작합니다.
+  개별 광고 단위(data-ad-slot) ID는 아직 발급 전이라 본문 슬롯은 점선 placeholder 그대로 두고,
+  <ins> 코드만 주석으로 준비해 두었습니다. (단위 ID를 받으면 각 슬롯 주석을 풀고 채우면 됩니다.)
   ============================================================
-  <meta name="google-adsense-account" content="ca-pub-XXXXXXXXXXXXXXXX">
-  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-XXXXXXXXXXXXXXXX" crossorigin="anonymous"></script>
 -->
+<meta name="google-adsense-account" content="ca-pub-1664575217953261">
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1664575217953261" crossorigin="anonymous"></script>
 
 <script>
   /* 첫 화면은 항상 라이트 모드로 엽니다.
@@ -820,11 +823,13 @@
       <span class="size">모바일 320×50 · 데스크톱 728×90 반응형</span>
     </div>
     <!--
-      애드센스 승인 후 아래 주석을 풀고 data-ad-client / data-ad-slot 값을 채우세요.
+      광고 슬롯 A — 반응형 인아티클.
+      data-ad-client는 적용되어 있고, data-ad-slot(광고 단위 ID)만 발급 후 아래따옴표 안에 교체하면 됩니다.
+      단위 ID가 없는 채로 주석을 풀면 빈 슬롯이라 콘솔에 400 오류가 나므로 지금은 주석 상태로 둡니다.
       <ins class="adsbygoogle"
            style="display:block"
-           data-ad-client="ca-pub-XXXXXXXXXXXXXXXX"
-           data-ad-slot="0000000000"
+           data-ad-client="ca-pub-1664575217953261"
+           data-ad-slot="여기에_광고단위_ID"
            data-ad-format="auto"
            data-full-width-responsive="true"></ins>
       <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
@@ -1110,7 +1115,16 @@
       <span>Google AdSense 광고 영역</span>
       <span class="size">반응형 (본문 폭에 맞춤)</span>
     </div>
-    <!-- 애드센스 <ins> 태그 삽입 위치 (위 슬롯 A와 동일한 형식) -->
+    <!--
+      광고 슬롯 B — 본문 중간 반응형. 형식은 슬롯 A와 같고, 광고 단위 ID를 따로 발급받아 야 합니다.
+      <ins class="adsbygoogle"
+           style="display:block"
+           data-ad-client="ca-pub-1664575217953261"
+           data-ad-slot="여기에_광고단위_ID"
+           data-ad-format="auto"
+           data-full-width-responsive="true"></ins>
+      <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
+    -->
   </div>
 
   <!-- ================= FORMULA ================= -->
@@ -1405,8 +1419,10 @@
     </div>
     <!--
       모바일 하단 고정 배너용 애드센스 코드 위치.
+      data-ad-client는 적용되어 있고, data-ad-slot(광고 단위 ID)만 발급 후 교체하면 됩니다.
       <ins class="adsbygoogle" style="display:inline-block;width:320px;height:50px"
-           data-ad-client="ca-pub-XXXXXXXXXXXXXXXX" data-ad-slot="0000000000"></ins>
+           data-ad-client="ca-pub-1664575217953261" data-ad-slot="여기에_광고단위_ID"></ins>
+      <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
       데스크톱은 728×90 사이즈 고정 슬롯을 따로 생성해 같은 위치에 넣으면 됩니다.
     -->
   </div>
@@ -1437,8 +1453,8 @@
       자세한 내용은 <button type="button" class="linklike" data-open-privacy style="appearance:none;background:none;border:0;padding:0;color:var(--accent);font:inherit;cursor:pointer;text-decoration:underline">개인정보처리방침</button>을 참고하세요.
     </p>
     <!--
-      ads.txt (사이트 루트에 게시):
-      google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0
+      ads.txt는 사이트 루트(/ads.txt)에 게시되어 있습니다:
+      google.com, pub-1664575217953261, DIRECT, f08c47fec0942fa0
     -->
   </div>
 </footer>
