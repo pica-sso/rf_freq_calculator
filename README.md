@@ -76,11 +76,23 @@ These messages help guide you to enter correct values and understand the calcula
 ## 🗂️ Project Structure
 
 ```
-index.html      # Main HTML file
-style.css       # Stylesheet
-script.js       # Calculator logic (JavaScript)
-CNAME           # (Optional) Custom domain for GitHub Pages
+index.html      # 메인 페이지 (v1.0.0, CSS·JS 포함 단일 파일)
+privacy.html    # 개인정보처리방침 (Google Play 개인정보처리방침 URL)
+CNAME           # 커스텀 도메인 freqcal.kro.kr (GitHub Pages)
+robots.txt      # 크롤러 허용 + sitemap 위치
+sitemap.xml     # 색인용 URL 목록
+img/            # README 스크린샷 이미지
+
+# v0.x 레거시 (2026-12-10 개편 이후 index.html에서 더 이상 참조하지 않음.
+# 기존에 공유된 링크가 깨지지 않도록 삭제하지 않고 그대로 둡니다.)
+style.css       # 구 버전 스타일
+script.js       # 구 버전 계산 로직 (version.json을 fetch해 푸터에 버전 표시)
+version.json    # 구 버전 번호 표시용 (0.1.2)
 ```
+
+> 2026-12-10: 밝은 디자인 v1.0.0을 `master` 브랜치에 배포했습니다. AdSense 게시자 ID(`ca-pub-…`)는
+> 아직 발급 전이라 `index.html`의 광고 슬롯·`<head>` 로더는 주석 상태(점선 placeholder)로 두었습니다.
+> ID를 받으면 주석 3곳(로더, 본문 슬롯 2곳, 하단 배너)과 루트 `ads.txt`를 채우면 됩니다.
 
 ---
 

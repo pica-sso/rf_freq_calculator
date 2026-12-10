@@ -1,89 +1,2338 @@
 <!DOCTYPE html>
-<html lang="ko">
-
+<html lang="ko" data-theme="light">
 <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Freq ↔ Band/Chan Calculator</title>
-    <link rel="stylesheet" href="style.css" />
-    <link rel="icon"
-        href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📶</text></svg>">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>FreqCal — Bluetooth·Wi-Fi 주파수 ↔ 채널 계산기</title>
+<meta name="description" content="Bluetooth(BR/EDR·BLE)와 Wi-Fi 2.4·5·6GHz의 채널 번호와 중심주파수를 즉시 변환합니다. 대역별 공식 표, RF 시험 검증 팁, 자주 묻는 질문을 함께 정리했습니다." />
+<meta name="theme-color" content="#f5f7fa" />
+<link rel="canonical" href="https://freqcal.kro.kr/" />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="FreqCal — RF 주파수 ↔ 채널 계산기" />
+<meta property="og:description" content="Bluetooth·Wi-Fi 주파수와 채널을 바로 변환. 2.4/5/6GHz 채널 표와 공식 포함." />
+<meta property="og:locale" content="ko_KR" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📶</text></svg>" />
+
+<!--
+  ============================================================
+  Google AdSense 신청 시: ① 아래 주석을 풀고 ca-pub- 뒤를 본인 게시자 ID로 바꾸세요.
+  ============================================================
+  <meta name="google-adsense-account" content="ca-pub-XXXXXXXXXXXXXXXX">
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-XXXXXXXXXXXXXXXX" crossorigin="anonymous"></script>
+-->
+
+<script>
+  /* 첫 화면은 항상 라이트 모드로 엽니다.
+     시스템 다크모드(prefers-color-scheme)는 따르지 않고,
+     사용자가 직접 다크 버튼을 눌러 저장한 경우에만 다크로 시작합니다. */
+  (function () {
+    try {
+      var saved = localStorage.getItem("freqcal-theme");
+      document.documentElement.setAttribute("data-theme", saved === "dark" ? "dark" : "light");
+    } catch (e) {
+      document.documentElement.setAttribute("data-theme", "light");
+    }
+  })();
+</script>
+
+<style>
+  /* ============ tokens ============ */
+  :root {
+    --font-sans: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    --wrap: 1120px;
+    --r-sm: 8px;
+    --r-md: 12px;
+    --r-lg: 18px;
+    --ease: cubic-bezier(.22, .61, .36, 1);
+  }
+  /* 다크 모드는 '사용자가 직접 고른 경우'에만 쓰는 보조 테마 (네이비 + 블루) */
+  html[data-theme="dark"] {
+    --bg: #0b1220;
+    --bg-soft: #0e1728;
+    --card: #131d30;
+    --card-2: #0f1a2b;
+    --line: #1e2c43;
+    --line-strong: #2c3e5a;
+    --text: #e8eef8;
+    --text-2: #b7c5d9;
+    --muted: #8b9cb3;
+    --accent: #60a5fa;
+    --accent-2: #38bdf8;
+    --accent-ink: #05203f;
+    --accent-soft: rgba(96, 165, 250, .16);
+    --table-head: #16233a;
+    --warn: #fbbf24;
+    --warn-bg: #2a2010;
+    --err: #f87171;
+    --err-bg: #2a1415;
+    --code-bg: #0c1526;
+    --shadow: 0 14px 40px rgba(2, 8, 20, .45);
+    --grid-line: rgba(96, 165, 250, .06);
+    --glow: rgba(96, 165, 250, .16);
+  }
+  /* 기본 테마: 밝은 회색 배경 + 순백 카드 + 코발트 블루 포인트 */
+  html[data-theme="light"] {
+    --bg: #f5f7fa;
+    --bg-soft: #eef2f7;
+    --card: #ffffff;
+    --card-2: #f8fafc;
+    --line: #e2e8f0;
+    --line-strong: #cbd5e1;
+    --text: #0f172a;
+    --text-2: #475569;
+    --muted: #64748b;
+    --accent: #2563eb;
+    --accent-2: #0ea5e9;
+    --accent-ink: #ffffff;
+    --accent-soft: #eff6ff;
+    --table-head: #e8f4f8;
+    --warn: #b45309;
+    --warn-bg: #fffbeb;
+    --err: #dc2626;
+    --err-bg: #fef2f2;
+    --code-bg: #f1f5f9;
+    --shadow: 0 10px 30px rgba(15, 23, 42, .07);
+    --grid-line: rgba(37, 99, 235, .04);
+    --glow: rgba(37, 99, 235, .10);
+  }
+
+  /* ============ base ============ */
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 84px; }
+  body {
+    margin: 0;
+    background: radial-gradient(900px 380px at 50% -150px, var(--glow), transparent 68%), var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image:
+      linear-gradient(var(--grid-line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+    background-size: 64px 64px;
+    mask-image: radial-gradient(circle at 50% 0%, #000 0%, transparent 72%);
+    -webkit-mask-image: radial-gradient(circle at 50% 0%, #000 0%, transparent 72%);
+  }
+  h1, h2, h3 { line-height: 1.3; letter-spacing: -.015em; margin: 0; }
+  p { margin: 0; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code, .mono, kbd, samp { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  code {
+    background: var(--code-bg);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: .1em .38em;
+    font-size: .9em;
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: var(--line-strong); border-radius: 8px;
+    border: 2px solid transparent; background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover { background: var(--muted); background-clip: content-box; }
+  ::selection { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+  .wrap { width: 100%; max-width: var(--wrap); margin: 0 auto; padding: 0 20px; }
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+  .skip-link {
+    position: absolute; left: 12px; top: -60px; z-index: 100;
+    background: var(--accent); color: var(--accent-ink);
+    padding: 10px 16px; border-radius: var(--r-sm); font-weight: 700;
+    transition: top .2s var(--ease);
+  }
+  .skip-link:focus { top: 12px; }
+
+  /* ============ header ============ */
+  .site-header {
+    position: sticky; top: 0; z-index: 30;
+    background: color-mix(in srgb, var(--bg) 93%, transparent);
+    border-bottom: 1px solid var(--line);
+    backdrop-filter: saturate(140%) blur(12px);
+    -webkit-backdrop-filter: saturate(140%) blur(12px);
+  }
+  @supports not (background: color-mix(in srgb, red 50%, blue)) {
+    .site-header { background: var(--bg-soft); }
+  }
+  .header-inner {
+    display: flex; align-items: center; gap: 16px;
+    min-height: 60px;
+  }
+  .brand {
+    display: inline-flex; align-items: center; gap: 9px;
+    color: var(--text); font-weight: 800; font-size: 18px; letter-spacing: -.02em;
+    white-space: nowrap;
+  }
+  .brand:hover { text-decoration: none; }
+  .brand-mark {
+    display: grid; place-items: center;
+    width: 30px; height: 30px; border-radius: 9px;
+    background: linear-gradient(150deg, var(--accent), var(--accent-2));
+    color: var(--accent-ink); font-size: 15px; line-height: 1;
+    box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--accent) 70%, transparent);
+  }
+  .brand small {
+    font-weight: 600; font-size: 11px; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--muted);
+  }
+  .site-nav {
+    display: flex; align-items: center; gap: 2px;
+    margin-left: auto; min-width: 0; overflow-x: auto; scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .site-nav::-webkit-scrollbar { display: none; }
+  .site-nav a {
+    color: var(--text-2); font-size: 14px; font-weight: 600;
+    padding: 8px 11px; border-radius: var(--r-sm); white-space: nowrap;
+  }
+  .site-nav a:hover { background: var(--card); color: var(--text); text-decoration: none; }
+  .header-actions { display: flex; align-items: center; gap: 6px; margin-left: 6px; }
+  @media (max-width: 767px) {
+    html { scroll-padding-top: 118px; }
+    .header-inner { flex-wrap: wrap; row-gap: 4px; padding-top: 8px; padding-bottom: 8px; min-height: 0; }
+    .site-nav { order: 3; flex: 1 0 100%; margin-left: 0; padding-bottom: 2px;
+      mask-image: linear-gradient(90deg, #000 88%, transparent 100%);
+      -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent 100%); }
+    .site-nav a { padding: 6px 9px; font-size: 13px; }
+    .header-actions { order: 2; margin-left: auto; }
+  }
+  .icon-btn {
+    display: grid; place-items: center;
+    width: 38px; height: 38px; padding: 0;
+    background: transparent; color: var(--text);
+    border: 1px solid var(--line); border-radius: 10px;
+    font-size: 16px; cursor: pointer; line-height: 1;
+  }
+  .icon-btn:hover { background: var(--card); border-color: var(--line-strong); }
+
+  /* ============ hero ============ */
+  .hero {
+    position: relative;
+    padding: 40px 0 26px;
+    border-bottom: 1px solid var(--line);
+    overflow: hidden;
+  }
+  .hero::after {
+    content: "";
+    position: absolute; left: 50%; top: -80px; transform: translateX(-50%);
+    width: 720px; height: 320px; z-index: -1;
+    background: radial-gradient(ellipse at center, var(--glow), transparent 70%);
+    pointer-events: none;
+  }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+    color: var(--accent);
+    padding: 5px 11px; border: 1px solid var(--line-strong); border-radius: 999px;
+    background: var(--card-2);
+  }
+  .hero h1 {
+    margin: 14px 0 12px;
+    font-size: clamp(30px, 5.2vw, 46px);
+    font-weight: 800; letter-spacing: -.03em;
+  }
+  .hero h1 em { font-style: normal; color: var(--accent); }
+  .hero-sub {
+    max-width: 62ch; color: var(--text-2); font-size: clamp(15px, 1.6vw, 17px);
+  }
+  .hero-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 7px;
+    font-size: 13px; font-weight: 600; color: var(--text-2);
+    padding: 6px 12px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--card-2);
+  }
+  .badge i {
+    width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
+    box-shadow: 0 0 0 3px var(--glow);
+  }
+  .badge.mono { font-family: var(--font-mono); font-size: 12px; }
+
+  /* ============ sections ============ */
+  main { display: block; }
+  .section { padding: 46px 0; border-bottom: 1px solid var(--line); }
+  .section:last-of-type { border-bottom: 0; }
+  .section-head { max-width: 70ch; margin-bottom: 22px; }
+  .section-head h2 {
+    font-size: clamp(22px, 3vw, 29px); font-weight: 800; letter-spacing: -.02em;
+    display: flex; align-items: center; gap: 11px; flex-wrap: wrap;
+  }
+  .section-head h2 .num {
+    font-family: var(--font-mono); font-size: 13px; font-weight: 700;
+    color: var(--accent); border: 1px solid var(--line-strong);
+    background: var(--card-2); border-radius: 7px; padding: 3px 8px;
+  }
+  .section-head p { margin-top: 10px; color: var(--text-2); }
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: var(--r-lg); box-shadow: var(--shadow);
+  }
+  .grid-2 { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .grid-3 { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .prose p + p { margin-top: 12px; }
+  .prose { color: var(--text-2); max-width: 74ch; }
+  .prose strong { color: var(--text); }
+  .prose ul, .prose ol { margin: 12px 0 0; padding-left: 20px; }
+  .prose li { margin-bottom: 7px; }
+  .prose li::marker { color: var(--accent); }
+
+  /* ============ calculator ============ */
+  .calc-shell { margin-top: 26px; }
+  .calc-tabs {
+    display: inline-flex; gap: 4px; padding: 4px;
+    background: var(--card-2); border: 1px solid var(--line);
+    border-radius: 12px; margin-bottom: 14px;
+    max-width: 100%; overflow-x: auto; scrollbar-width: none;
+  }
+  .calc-tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    appearance: none; border: 0; background: transparent; color: var(--text-2);
+    font: inherit; font-size: 14px; font-weight: 700; white-space: nowrap;
+    padding: 9px 16px; border-radius: 9px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 8px;
+    transition: background .16s var(--ease), color .16s var(--ease);
+  }
+  .tab span { font-family: var(--font-mono); opacity: .65; font-size: 12px; }
+  .tab:hover { color: var(--text); }
+  .tab.is-active {
+    background: var(--accent-soft); color: var(--accent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
+  }
+  .tab.is-active span { color: var(--accent); opacity: 1; }
+
+  .calc {
+    display: grid; gap: 0; min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: var(--r-lg); box-shadow: var(--shadow); overflow: hidden;
+  }
+  .calc-form { padding: 22px 20px; display: flex; flex-direction: column; gap: 18px; }
+  .calc-out {
+    padding: 20px; border-top: 1px solid var(--line);
+    background: var(--card-2); display: flex; flex-direction: column; gap: 12px;
+    min-height: 240px; min-width: 0;
+  }
+  @media (min-width: 900px) {
+    .calc { grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr); }
+    .calc-out { border-top: 0; border-left: 1px solid var(--line); }
+    .calc-form { padding: 26px 24px; }
+    .calc-out { padding: 24px; }
+  }
+  .field { display: flex; flex-direction: column; gap: 8px; }
+  .field-label {
+    font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--muted);
+  }
+  .seg {
+    display: flex; gap: 4px; padding: 4px; flex-wrap: wrap;
+    background: var(--card-2); border: 1px solid var(--line); border-radius: 11px;
+  }
+  .seg-btn {
+    appearance: none; border: 1px solid transparent; background: transparent;
+    color: var(--text-2); font: inherit; font-size: 14px; font-weight: 650;
+    padding: 7px 13px; border-radius: 8px; cursor: pointer;
+    transition: background .15s var(--ease), color .15s var(--ease);
+    flex: 1 1 auto; white-space: nowrap;
+  }
+  .seg-btn:hover { color: var(--text); background: var(--card); }
+  .seg-btn.is-active {
+    background: var(--accent); color: var(--accent-ink);
+    border-color: var(--accent); font-weight: 800;
+  }
+  .seg[aria-disabled="true"] { opacity: .45; pointer-events: none; }
+  .input-row { display: flex; gap: 8px; }
+  .input {
+    flex: 1 1 auto; min-width: 0;
+    background: var(--bg-soft); color: var(--text);
+    border: 1px solid var(--line-strong); border-radius: 10px;
+    padding: 11px 13px; font-size: 15px;
+    transition: border-color .15s var(--ease), box-shadow .15s var(--ease);
+  }
+  .input::placeholder { color: var(--muted); opacity: .85; }
+  .input:focus {
+    outline: none; border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--glow);
+  }
+  .input.mono { font-family: var(--font-mono); letter-spacing: .01em; }
+  .btn {
+    appearance: none; font: inherit; font-weight: 700; font-size: 14px;
+    padding: 11px 18px; border-radius: 10px; cursor: pointer; white-space: nowrap;
+    border: 1px solid var(--line-strong); background: var(--card); color: var(--text);
+    transition: transform .12s var(--ease), background .15s var(--ease), border-color .15s var(--ease);
+  }
+  .btn:hover { border-color: var(--accent); }
+  .btn:active { transform: translateY(1px); }
+  .btn-primary {
+    background: var(--accent); color: var(--accent-ink); border-color: var(--accent);
+    box-shadow: 0 6px 18px -6px var(--accent);
+  }
+  .btn-primary:hover { filter: brightness(1.06); }
+  .btn-sm { padding: 6px 12px; font-size: 13px; border-radius: 8px; }
+  .btn-ghost { background: transparent; }
+  .hint { font-size: 12.5px; color: var(--muted); }
+  .examples { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
+  .examples-label { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; }
+  .chip {
+    appearance: none; font: inherit; font-size: 12.5px; font-weight: 600;
+    font-family: var(--font-mono);
+    color: var(--text-2); background: var(--bg-soft);
+    border: 1px dashed var(--line-strong); border-radius: 999px;
+    padding: 5px 11px; cursor: pointer;
+    transition: color .15s var(--ease), border-color .15s var(--ease), background .15s var(--ease);
+  }
+  .chip:hover { color: var(--accent); border-color: var(--accent); border-style: solid; }
+
+  .out-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; row-gap: 2px; }
+  .out-meta { flex: 1 1 0%; min-width: 0; text-align: right; }
+  .out-title { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .out-meta { font-size: 12.5px; color: var(--muted); font-family: var(--font-mono); }
+  .result { flex: 1 1 auto; display: flex; flex-direction: column; gap: 10px; min-height: 0; min-width: 0; }
+  .empty {
+    display: grid; place-items: center; text-align: center; gap: 6px;
+    padding: 34px 18px; border: 1px dashed var(--line-strong); border-radius: 12px;
+    color: var(--muted); font-size: 13.5px; min-height: 160px;
+  }
+  .empty .big { font-size: 26px; line-height: 1; opacity: .55; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--card); min-width: 0; max-width: 100%; }
+  table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.tbl caption { text-align: left; }
+  table.tbl th, table.tbl td {
+    padding: 9px 12px; text-align: left; vertical-align: top;
+    line-height: 1.5;
+    border-bottom: 1px solid var(--line);
+  }
+  table.tbl th {
+    font-size: 12px; letter-spacing: .02em;
+    color: var(--text-2); font-weight: 700; background: var(--table-head);
+    white-space: nowrap; position: sticky; top: 0;
+  }
+  table.tbl tbody tr:last-child td { border-bottom: 0; }
+  table.tbl tbody tr:hover td { background: var(--card-2); }
+  table.tbl td.num, table.tbl th.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  table.tbl td .dim { color: var(--muted); font-size: 12px; }
+  table.tbl td .tag {
+    display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .04em;
+    padding: 1px 6px; border-radius: 5px; margin-left: 4px;
+    border: 1px solid var(--line-strong); color: var(--muted);
+  }
+  .notice {
+    display: flex; gap: 9px; align-items: flex-start;
+    font-size: 13.5px; padding: 10px 13px; border-radius: 10px;
+    border: 1px solid var(--line-strong); background: var(--card); color: var(--text-2);
+  }
+  .notice.warn { background: var(--warn-bg); border-color: var(--warn); color: var(--warn); }
+  .notice.warn ul { margin: 0; padding-left: 16px; }
+  .notice.warn li { margin: 2px 0; }
+  .notice .ico { flex: 0 0 auto; line-height: 1.5; }
+
+  /* ============ reference tables ============ */
+  .table-tools {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    margin-bottom: 14px;
+  }
+  .table-tools .input { max-width: 320px; font-size: 14px; padding: 9px 12px; }
+  .filter-note { font-size: 12.5px; color: var(--muted); }
+  .table-scroll { max-height: min(72vh, 620px); overflow: auto; border: 1px solid var(--line); border-radius: 12px; scrollbar-gutter: stable; }
+  @media (max-width: 560px) {
+    table.tbl { font-size: 13.5px; }
+    table.tbl th, table.tbl td { padding: 8px 9px; }
+    [data-table] table.tbl tr > *:nth-child(3) { display: none; }
+    /* Bluetooth 밴드 요약표: 좁은 화면에서는 '예시' 열을 접고 숫자 열을 한 줄로 유지 */
+    .bt-band-summary table.tbl th, .bt-band-summary table.tbl td { white-space: nowrap; }
+    .bt-band-summary table.tbl tr > *:nth-child(6) { display: none; }
+    /* 계산기 결과 표: 좁은 화면에서 '비고' 열이 세 줄로 찢어지지 않도록 */
+    .result table.tbl th { white-space: normal; line-height: 1.3; }
+    .result table.tbl th, .result table.tbl td { padding: 8px; }
+    .result table.tbl td:nth-child(4) { font-size: 11.5px; line-height: 1.35; }
+  }
+  .table-scroll table.tbl th { top: 0; }
+  tr.is-hidden { display: none; }
+  .mark-count { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+
+  .formula {
+    display: block; margin: 10px 0; padding: 12px 14px;
+    background: var(--code-bg); border: 1px solid var(--line); border-left: 3px solid var(--accent);
+    border-radius: 0 10px 10px 0; font-family: var(--font-mono); font-size: 13.5px;
+    color: var(--text); overflow-x: auto; white-space: nowrap;
+  }
+  .formula b { color: var(--accent); font-weight: 700; }
+  .formula-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .formula-row span {
+    font-family: var(--font-mono); font-size: 13px; color: var(--text-2);
+    background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 8px; padding: 7px 11px;
+  }
+  .formula-row b { color: var(--accent); font-weight: 700; }
+
+  .tip-card { padding: 18px; display: flex; flex-direction: column; gap: 8px; }
+  .tip-card h3 { font-size: 15.5px; font-weight: 750; display: flex; gap: 8px; align-items: baseline; }
+  .tip-card h3 span { font-family: var(--font-mono); font-size: 12px; color: var(--accent); }
+  .tip-card p { font-size: 14px; color: var(--text-2); }
+
+  /* ============ faq ============ */
+  .faq { display: flex; flex-direction: column; gap: 10px; }
+  .faq-item {
+    border: 1px solid var(--line); border-radius: 12px; background: var(--card);
+    overflow: hidden;
+  }
+  .faq-item summary {
+    cursor: pointer; list-style: none; padding: 15px 18px;
+    font-weight: 700; font-size: 15px; display: flex; gap: 10px; align-items: flex-start;
+  }
+  .faq-item summary::-webkit-details-marker { display: none; }
+  .faq-item summary::before {
+    content: "+"; font-family: var(--font-mono); color: var(--accent);
+    font-size: 17px; line-height: 1.2; flex: 0 0 auto;
+  }
+  .faq-item[open] summary::before { content: "–"; }
+  .faq-item summary:hover { background: var(--card-2); }
+  .faq-body { padding: 0 18px 16px 38px; color: var(--text-2); font-size: 14.5px; }
+  .faq-body p + p { margin-top: 9px; }
+  .faq-body ul { margin: 9px 0 0; padding-left: 18px; }
+
+  /* ============ ads ============ */
+  .ad-slot {
+    margin: 30px auto;
+    width: 100%; max-width: 970px;
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+  }
+  .ad-label {
+    font-size: 10px; letter-spacing: .18em; text-transform: uppercase;
+    color: var(--muted); font-weight: 700;
+  }
+  .ad-box {
+    width: 100%;
+    display: grid; place-items: center; gap: 4px;
+    min-height: 90px; padding: 14px;
+    border: 1px dashed var(--line-strong); border-radius: 10px;
+    background: var(--card-2); color: var(--muted);
+    font-size: 12px; text-align: center;
+  }
+  .ad-box .size { font-family: var(--font-mono); font-size: 11px; opacity: .8; }
+  .ad-sticky {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; margin: 0;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    background: var(--bg-soft);
+    background: color-mix(in srgb, var(--bg) 94%, transparent);
+    border-top: 1px solid var(--line);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+  }
+  .ad-sticky .ad-box { min-height: 50px; max-width: 320px; padding: 6px; border-style: solid; }
+  body { padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
+  @media (min-width: 900px) {
+    body { padding-bottom: 0; }
+    .ad-sticky {
+      position: static; z-index: auto; padding: 0;
+      background: none; border-top: 0; backdrop-filter: none; -webkit-backdrop-filter: none;
+      margin: 30px auto;
+    }
+    .ad-sticky .ad-box { min-height: 90px; max-width: 728px; }
+  }
+
+  /* ============ footer ============ */
+  .site-footer {
+    border-top: 1px solid var(--line);
+    background: var(--bg-soft);
+    padding: 34px 0 26px;
+  }
+  .footer-top {
+    display: flex; flex-wrap: wrap; gap: 22px; justify-content: space-between;
+    padding-bottom: 20px; border-bottom: 1px solid var(--line);
+  }
+  .footer-brand { display: flex; flex-direction: column; gap: 6px; max-width: 46ch; }
+  .footer-brand strong { font-size: 15px; }
+  .footer-brand p { font-size: 13px; color: var(--muted); }
+  .footer-links { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: flex-start; }
+  .footer-links a, .footer-links button {
+    appearance: none; background: none; border: 0; padding: 0; cursor: pointer;
+    font: inherit; font-size: 13.5px; color: var(--text-2);
+  }
+  .footer-links a:hover, .footer-links button:hover { color: var(--accent); text-decoration: underline; }
+  .footer-bottom {
+    display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between;
+    padding-top: 18px; font-size: 12.5px; color: var(--muted);
+  }
+  .footer-bottom .mono { font-size: 12px; }
+
+  /* ============ dialog ============ */
+  dialog.modal {
+    width: min(760px, calc(100vw - 28px));
+    max-height: min(86vh, 900px);
+    padding: 0; border: 1px solid var(--line-strong); border-radius: var(--r-lg);
+    background: var(--card); color: var(--text);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, .5);
+    overflow: hidden;
+  }
+  dialog.modal::backdrop { background: rgba(3, 8, 14, .68); backdrop-filter: blur(3px); }
+  .modal-head {
+    position: sticky; top: 0; z-index: 1;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 16px 20px; border-bottom: 1px solid var(--line);
+    background: var(--card);
+  }
+  .modal-head h2 { font-size: 17px; }
+  .modal-body { padding: 18px 20px 26px; overflow-y: auto; max-height: calc(86vh - 62px); }
+  .modal-body h3 { font-size: 14.5px; margin: 20px 0 6px; color: var(--text); }
+  .modal-body h3:first-child { margin-top: 0; }
+  .modal-body p, .modal-body li { font-size: 13.5px; color: var(--text-2); }
+  .modal-body ul { margin: 6px 0 0; padding-left: 18px; }
+  .modal-body li { margin-bottom: 4px; }
+  .modal-body .meta { font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+
+  /* ============ toast ============ */
+  .toast {
+    position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom));
+    transform: translate(-50%, 12px);
+    background: var(--card); color: var(--text);
+    border: 1px solid var(--accent); border-radius: 999px;
+    padding: 9px 18px; font-size: 13.5px; font-weight: 600;
+    box-shadow: var(--shadow); z-index: 90;
+    opacity: 0; pointer-events: none; transition: opacity .2s var(--ease), transform .2s var(--ease);
+  }
+  .toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+  @media (min-width: 900px) { .toast { bottom: 26px; } }
+
+  /* ============ 안드로이드 앱(WebView) 전용 보정 ============
+     앱에서는 네이티브 AdMob 배너가 화면 하단을 차지하므로,
+     웹의 AdSense 슬롯은 숨기고 배너 높이(--native-banner-h)만큼 여백을 비켜 둔다. */
+  body.is-native { padding-bottom: calc(var(--native-banner-h, 0px) + env(safe-area-inset-bottom) + 8px); }
+  body.is-native .ad-slot { display: none !important; }
+  body.is-native .toast { bottom: calc(var(--native-banner-h, 0px) + env(safe-area-inset-bottom) + 18px); }
+  body.is-native .site-header { padding-top: env(safe-area-inset-top); }
+
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    * { transition-duration: .01ms !important; animation-duration: .01ms !important; }
+  }
+
+  @media print {
+    body { padding-bottom: 0; background: #fff; color: #000; }
+    .site-header, .ad-slot, .ad-sticky, .site-footer, .calc-tabs, .examples, .btn { display: none !important; }
+    .calc, .card { box-shadow: none; border-color: #999; }
+  }
+</style>
 </head>
 
-<body>
-    <div style="text-align:left; font-size:1.5em; margin: 1em 0; font-weight: bold;">📶 RF Freq ↔ Band/Chan Calculator
+<body id="top">
+<a class="skip-link" href="#calculator">계산기로 바로 가기</a>
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="#top">
+      <span class="brand-mark" aria-hidden="true">📶</span>
+      FreqCal <small>RF Calc</small>
+    </a>
+    <nav class="site-nav" aria-label="주요 섹션">
+      <a href="#calculator">계산기</a>
+      <a href="#bt-ref">Bluetooth 표</a>
+      <a href="#wifi-ref">Wi-Fi 표</a>
+      <a href="#formula">공식</a>
+      <a href="#tips">검증 팁</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <div class="header-actions">
+      <button class="icon-btn" id="theme-toggle" type="button" aria-label="라이트 모드로 전환" title="테마 전환">☀️</button>
     </div>
-    <section>
-        <h2>1. Frequency → Band/Channel</h2>
-        <div class="form-row">
-            <label for="testTypeSelect">Test Type:</label>
-            <select id="testTypeSelect">
-                <option value="bt">Bluetooth</option>
-                <option value="wifi">WiFi</option>
-            </select>
-        </div>
+  </div>
+</header>
 
-        <div class="form-row">
-            <label for="standardSelect">Standard:</label>
-            <select id="standardSelect">
-                <option value="DH5">DH5 (BT)...</option>
-                <option value="BLE">BLE</option>
-                <option value="WIFI" disabled>WIFI</option>
-            </select>
-        </div>
+<main>
+  <!-- ================= HERO ================= -->
+  <div class="hero">
+    <div class="wrap">
+      <span class="eyebrow">Freq ↔ Band / Channel</span>
+      <h1>주파수와 채널, <em>한 번에</em> 변환</h1>
+      <p class="hero-sub">
+        Bluetooth(BR/EDR·BLE)와 Wi-Fi 2.4·5·6GHz의 채널 번호와 중심주파수를 서로 바꿉니다.
+        시험실에서 쓰는 밴드/채널 번호 기준 그대로라, 성적서나 계측기 화면과 숫자를 맞춰볼 때 바로 쓸 수 있습니다.
+      </p>
+      <div class="hero-badges">
+        <span class="badge mono"><i></i>BT 79ch / LE 40ch</span>
+        <span class="badge mono"><i></i>Wi-Fi 2.4 · 5 · 6 GHz</span>
+        <span class="badge"><i></i>서버 없이 브라우저에서 계산</span>
+      </div>
+    </div>
+  </div>
 
-        <div class="form-row">
-            <label for="freqInput">Frequency (MHz):</label>
-            <input type="text" id="freqInput" placeholder="Ex: 2402, 5150, 6425" />
-            <button onclick="calculateFromFreq()">Calculate</button>
-        </div>
-
-        <div id="freqResult" class="result"></div>
-    </section>
-
-    <section>
-        <h2>2. Band/Channel → Frequency</h2>
-        <div class="form-row">
-            <label for="testTypeSelect2">Test Type:</label>
-            <select id="testTypeSelect2">
-                <option value="bt">Bluetooth</option>
-                <option value="wifi">WiFi</option>
-            </select>
-        </div>
-
-        <div class="form-row">
-            <label for="standardSelect2">Standard:</label>
-            <select id="standardSelect2">
-                <option value="DH5">DH5 (BT)...</option>
-                <option value="BLE">BLE</option>
-                <option value="WIFI" disabled>WIFI</option>
-
-            </select>
-        </div>
-
-        <div class="form-row">
-            <label for="bandInput">Band:</label>
-            <input type="text" id="bandInput" placeholder="Ex: 0,1,2,4,5,6,7" />
-        </div>
-
-        <div class="form-row">
-            <label for="channelInput">Channel:</label>
-            <input type="text" id="channelInput" placeholder="Ex: 0,1,50,100" />
-            <button onclick="calculateFromChannel()">Calculate</button>
-        </div>
-
-        <div id="channelResult" class="result"></div>
-    </section>
-    <script src="script.js"></script>
-    <footer>
-        <hr />
+  <!-- ================= CALCULATOR ================= -->
+  <section class="section" id="calculator">
+    <div class="wrap">
+      <div class="section-head">
+        <h2><span class="num">01</span> 계산기</h2>
         <p>
-            <span style="font-size:1.2em;">👤</span> Made by <strong>Bird zero</strong> &middot;
-            <span style="font-size:1.2em;">✉️</span> Contact: <a href="mailto:bird0@kakao.com">bird0@kakao.com</a>
+          방향을 고르고 값을 넣으면 바로 계산됩니다. 여러 값은 쉼표로 구분해 한 번에 넣을 수 있고,
+          채널 → 주파수 방향에서 밴드와 채널을 각각 여러 개 넣으면 조합(곱)으로 계산합니다.
         </p>
-        <p id="versionLine" style="font-size:0.9em; color:#666; margin-top:0.25em;">Version: <span
-                id="appVersion">v0.1.0</span></p>
-    </footer>
-</body>
+      </div>
 
+      <div class="calc-shell">
+        <div class="calc-tabs" role="tablist" aria-label="계산 방향">
+          <button class="tab is-active" id="tab-freq" role="tab" aria-selected="true" aria-controls="panel-freq" data-tab="freq" type="button">
+            <span>1</span> Frequency → Band/Channel
+          </button>
+          <button class="tab" id="tab-chan" role="tab" aria-selected="false" aria-controls="panel-chan" data-tab="chan" tabindex="-1" type="button">
+            <span>2</span> Band/Channel → Frequency
+          </button>
+        </div>
+
+        <!-- ---- panel 1 ---- -->
+        <div class="calc" id="panel-freq" role="tabpanel" aria-labelledby="tab-freq" data-panel="freq">
+          <div class="calc-form">
+            <div class="field">
+              <span class="field-label" id="tt1-label">Test Type</span>
+              <div class="seg" id="tt1" role="group" aria-labelledby="tt1-label">
+                <button type="button" class="seg-btn is-active" data-value="bt" aria-pressed="true">Bluetooth</button>
+                <button type="button" class="seg-btn" data-value="wifi" aria-pressed="false">Wi-Fi</button>
+              </div>
+            </div>
+
+            <div class="field" id="std1-field">
+              <span class="field-label" id="std1-label">Standard</span>
+              <div class="seg" id="std1" role="group" aria-labelledby="std1-label">
+                <button type="button" class="seg-btn is-active" data-value="DH5" aria-pressed="true">DH5 · BR/EDR</button>
+                <button type="button" class="seg-btn" data-value="BLE" aria-pressed="false">BLE</button>
+              </div>
+              <p class="hint" id="std1-note" hidden>Wi-Fi는 채널 간격이 5 MHz로 고정이라 표준 선택이 필요 없습니다.</p>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="freq-input">Frequency (MHz)</label>
+              <div class="input-row">
+                <input id="freq-input" class="input mono" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="예: 2402, 2441, 2480" />
+                <button type="button" class="btn btn-primary" id="freq-go">계산</button>
+              </div>
+              <p class="hint">쉼표로 여러 값 입력 · Enter 로 계산</p>
+            </div>
+
+            <div class="examples">
+              <span class="examples-label">빠른 예시</span>
+              <div class="chips" id="freq-chips"></div>
+            </div>
+          </div>
+
+          <div class="calc-out">
+            <div class="out-top">
+              <span class="out-title">결과</span>
+              <span class="out-meta" id="freq-meta"></span>
+              <button type="button" class="btn btn-ghost btn-sm" id="freq-copy" hidden>복사</button>
+            </div>
+            <div class="result" id="freq-result" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <!-- ---- panel 2 ---- -->
+        <div class="calc" id="panel-chan" role="tabpanel" aria-labelledby="tab-chan" data-panel="chan" hidden>
+          <div class="calc-form">
+            <div class="field">
+              <span class="field-label" id="tt2-label">Test Type</span>
+              <div class="seg" id="tt2" role="group" aria-labelledby="tt2-label">
+                <button type="button" class="seg-btn is-active" data-value="bt" aria-pressed="true">Bluetooth</button>
+                <button type="button" class="seg-btn" data-value="wifi" aria-pressed="false">Wi-Fi</button>
+              </div>
+            </div>
+
+            <div class="field" id="std2-field">
+              <span class="field-label" id="std2-label">Standard</span>
+              <div class="seg" id="std2" role="group" aria-labelledby="std2-label">
+                <button type="button" class="seg-btn is-active" data-value="DH5" aria-pressed="true">DH5 · BR/EDR</button>
+                <button type="button" class="seg-btn" data-value="BLE" aria-pressed="false">BLE</button>
+              </div>
+              <p class="hint" id="std2-note" hidden>Wi-Fi는 채널 간격이 5 MHz로 고정이라 표준 선택이 필요 없습니다.</p>
+            </div>
+
+            <div class="field" id="bt-band-field">
+              <label class="field-label" for="band-input">Band</label>
+              <div class="input-row">
+                <input id="band-input" class="input mono" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="예: 0, 1, 2, 4" />
+              </div>
+              <p class="hint">지원 밴드: 0, 1, 2, 4, 5, 6, 7 · 쉼표로 여러 개</p>
+            </div>
+
+            <div class="field" id="wifi-band-field" hidden>
+              <span class="field-label" id="wband-label">Band</span>
+              <div class="seg" id="wband" role="group" aria-labelledby="wband-label">
+                <button type="button" class="seg-btn is-active" data-value="2.4" aria-pressed="true">2.4 GHz</button>
+                <button type="button" class="seg-btn" data-value="5" aria-pressed="false">5 GHz</button>
+                <button type="button" class="seg-btn" data-value="6" aria-pressed="false">6 GHz</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="ch-input">Channel</label>
+              <div class="input-row">
+                <input id="ch-input" class="input mono" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="예: 0, 1, 50, 100" />
+                <button type="button" class="btn btn-primary" id="ch-go">계산</button>
+              </div>
+              <p class="hint">쉼표로 여러 개 입력 · Enter 로 계산</p>
+            </div>
+
+            <div class="examples">
+              <span class="examples-label">빠른 예시</span>
+              <div class="chips" id="ch-chips"></div>
+            </div>
+          </div>
+
+          <div class="calc-out">
+            <div class="out-top">
+              <span class="out-title">결과</span>
+              <span class="out-meta" id="chan-meta"></span>
+              <button type="button" class="btn btn-ghost btn-sm" id="chan-copy" hidden>복사</button>
+            </div>
+            <div class="result" id="chan-result" aria-live="polite"></div>
+          </div>
+        </div>
+      </div>
+
+      <noscript>
+        <p class="notice warn" style="margin-top:16px">
+          <span class="ico">!</span>
+          <span>계산 기능은 자바스크립트로 동작합니다. 브라우저에서 자바스크립트를 켜면 바로 사용할 수 있고, 아래 대역 표와 공식은 스크립트 없이도 읽을 수 있습니다.</span>
+        </p>
+      </noscript>
+    </div>
+  </section>
+
+  <!-- 광고 슬롯 A: 계산기 아래 (본문과 겹치지 않는 인아티클 위치) -->
+  <div class="ad-slot">
+    <span class="ad-label">Advertisement</span>
+    <div class="ad-box">
+      <span>Google AdSense 광고 영역</span>
+      <span class="size">모바일 320×50 · 데스크톱 728×90 반응형</span>
+    </div>
+    <!--
+      애드센스 승인 후 아래 주석을 풀고 data-ad-client / data-ad-slot 값을 채우세요.
+      <ins class="adsbygoogle"
+           style="display:block"
+           data-ad-client="ca-pub-XXXXXXXXXXXXXXXX"
+           data-ad-slot="0000000000"
+           data-ad-format="auto"
+           data-full-width-responsive="true"></ins>
+      <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
+    -->
+  </div>
+
+  <!-- ================= BLUETOOTH TABLE ================= -->
+  <section class="section" id="bt-ref">
+    <div class="wrap">
+      <div class="section-head">
+        <h2><span class="num">02</span> Bluetooth 대역·채널 정리</h2>
+        <p>
+          Bluetooth는 2.4GHz ISM 대역에서 <strong>BR/EDR은 1 MHz 간격 79채널</strong>,
+          <strong>LE는 2 MHz 간격 40채널</strong>을 씁니다. 채널 번호 k와 중심주파수의 관계는
+          <code>f = 2402 + k</code>(BR/EDR), <code>f = 2402 + 2k</code>(LE)로 아주 단순합니다.
+          아래 표는 시험 모드에서 쓰는 밴드 번호 기준으로 정리한 것입니다.
+        </p>
+      </div>
+
+      <div class="table-wrap bt-band-summary" style="margin-bottom:24px">
+        <table class="tbl">
+          <caption class="sr-only">Bluetooth 밴드별 시작 주파수와 채널 범위</caption>
+          <thead>
+            <tr>
+              <th>Band</th>
+              <th class="num">시작 주파수</th>
+              <th class="num">대역 범위</th>
+              <th class="num">CH 간격</th>
+              <th class="num">최대 CH (DH5 / BLE)</th>
+              <th>예시</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td class="num">0</td><td class="num">2402 MHz</td><td class="num">2402 – 2480 MHz</td><td class="num">1 / 2 MHz</td><td class="num">78 / 39</td><td class="mono">CH 39 → 2441 / 2480 MHz</td></tr>
+            <tr><td class="num">1</td><td class="num">5150 MHz</td><td class="num">5150 – 5250 MHz</td><td class="num">1 / 2 MHz</td><td class="num">100 / 50</td><td class="mono">CH 50 → 5200 / 5250 MHz</td></tr>
+            <tr><td class="num">2</td><td class="num">5725 MHz</td><td class="num">5725 – 5850 MHz</td><td class="num">1 / 2 MHz</td><td class="num">125 / 62</td><td class="mono">CH 62 → 5787 / 5849 MHz</td></tr>
+            <tr><td class="num">4</td><td class="num">5925 MHz</td><td class="num">5925 – 6050 MHz</td><td class="num">1 / 2 MHz</td><td class="num">125 / 62</td><td class="mono">CH 62 → 5987 / 6049 MHz</td></tr>
+            <tr><td class="num">5</td><td class="num">6051 MHz</td><td class="num">6051 – 6175 MHz</td><td class="num">1 / 2 MHz</td><td class="num">124 / 62</td><td class="mono">CH 62 → 6113 / 6175 MHz</td></tr>
+            <tr><td class="num">6</td><td class="num">6176 MHz</td><td class="num">6176 – 6300 MHz</td><td class="num">1 / 2 MHz</td><td class="num">124 / 62</td><td class="mono">CH 62 → 6238 / 6300 MHz</td></tr>
+            <tr><td class="num">7</td><td class="num">6301 MHz</td><td class="num">6301 – 6425 MHz</td><td class="num">1 / 2 MHz</td><td class="num">124 / 62</td><td class="mono">CH 62 → 6363 / 6425 MHz</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid-2">
+        <div class="card" style="padding:20px">
+          <h3 style="font-size:16px;margin-bottom:8px">2.4 GHz 주요 채널 (BR/EDR, 1 MHz 간격)</h3>
+          <div class="table-wrap">
+            <table class="tbl">
+              <thead>
+                <tr><th class="num">CH</th><th class="num">중심주파수</th><th class="num">CH</th><th class="num">중심주파수</th></tr>
+              </thead>
+              <tbody>
+                <tr><td class="num">0</td><td class="num">2402 MHz</td><td class="num">39</td><td class="num">2441 MHz</td></tr>
+                <tr><td class="num">10</td><td class="num">2412 MHz</td><td class="num">40</td><td class="num">2442 MHz</td></tr>
+                <tr><td class="num">20</td><td class="num">2422 MHz</td><td class="num">60</td><td class="num">2462 MHz</td></tr>
+                <tr><td class="num">38</td><td class="num">2440 MHz</td><td class="num">78</td><td class="num">2480 MHz</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card" style="padding:20px">
+          <h3 style="font-size:16px;margin-bottom:8px">BLE 40채널 (2 MHz 간격)</h3>
+          <div class="table-wrap">
+            <table class="tbl">
+              <thead>
+                <tr><th class="num">CH</th><th class="num">중심주파수</th><th>용도</th></tr>
+              </thead>
+              <tbody>
+                <tr><td class="num">37</td><td class="num">2402 MHz</td><td>Advertising</td></tr>
+                <tr><td class="num">0</td><td class="num">2404 MHz</td><td>Data</td></tr>
+                <tr><td class="num">38</td><td class="num">2426 MHz</td><td>Advertising</td></tr>
+                <tr><td class="num">39</td><td class="num">2480 MHz</td><td>Advertising</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="hint" style="margin-top:10px">
+            BLE의 채널 인덱스(0–39)와 주파수 인덱스는 1:1이 아닙니다. 2402 MHz는 인덱스 37번이고,
+            데이터 채널은 2404 MHz(0번)부터 시작합니다. 계측기 설정값과 시험 성적서의 채널 번호가
+            서로 다르게 보이는 이유가 여기에 있습니다.
+          </p>
+        </div>
+      </div>
+
+      <p class="hint" style="margin-top:16px">
+        표의 밴드 3번은 이 계산기에서 다루지 않습니다. 밴드 번호 체계는 계측기·시험 표준 개정에 따라 달라질 수 있으니,
+        인증 시험 전에는 사용하는 표준 문서의 채널 표를 한 번 더 확인하는 편이 안전합니다.
+      </p>
+    </div>
+  </section>
+
+  <!-- ================= WIFI TABLE ================= -->
+  <section class="section" id="wifi-ref">
+    <div class="wrap">
+      <div class="section-head">
+        <h2><span class="num">03</span> Wi-Fi 2.4 · 5 · 6 GHz 채널 표</h2>
+        <p>
+          Wi-Fi의 20 MHz 채널 번호는 <strong>5 MHz 격자</strong>에 번호를 붙인 것입니다. 2.4GHz 채널 14만 예외적으로 2484 MHz이고,
+          나머지는 아래 세 식으로 계산합니다. 표는 탭으로 대역을 바꾸거나, 검색창에 채널·주파수를 넣어 바로 찾을 수 있습니다.
+        </p>
+        <div class="formula-row">
+          <span>2.4 GHz · <b>f = 2407 + 5n</b> (n = 1–13)</span>
+          <span>5 GHz · <b>f = 5000 + 5n</b></span>
+          <span>6 GHz · <b>f = 5950 + 5n</b></span>
+        </div>
+      </div>
+
+      <div class="table-tools">
+        <label class="sr-only" for="tbl-search">채널 또는 주파수 검색</label>
+        <input id="tbl-search" class="input mono" type="search" placeholder="채널·주파수 검색 (예: 36, 5180)" autocomplete="off" />
+        <div class="seg" id="wifi-tabs" role="group" aria-label="Wi-Fi 대역 선택">
+          <button type="button" class="seg-btn is-active" data-value="24" aria-pressed="true">2.4 GHz</button>
+          <button type="button" class="seg-btn" data-value="5" aria-pressed="false">5 GHz</button>
+          <button type="button" class="seg-btn" data-value="6" aria-pressed="false">6 GHz</button>
+        </div>
+        <span class="mark-count" id="tbl-count"></span>
+      </div>
+
+      <!-- 2.4 GHz -->
+      <div class="table-scroll" data-table="24">
+        <table class="tbl">
+          <caption class="sr-only">Wi-Fi 2.4 GHz 채널과 중심주파수</caption>
+          <thead>
+            <tr><th class="num">채널</th><th class="num">중심주파수</th><th class="num">대역 (중심 ±10 MHz)</th><th>비고</th></tr>
+          </thead>
+          <tbody>
+<tr data-ch="1" data-freq="2412"><td class="num">1</td><td class="num">2412 MHz</td><td class="num">2402 – 2422 MHz</td><td>비중첩 그룹</td></tr>
+<tr data-ch="2" data-freq="2417"><td class="num">2</td><td class="num">2417 MHz</td><td class="num">2407 – 2427 MHz</td><td></td></tr>
+<tr data-ch="3" data-freq="2422"><td class="num">3</td><td class="num">2422 MHz</td><td class="num">2412 – 2432 MHz</td><td></td></tr>
+<tr data-ch="4" data-freq="2427"><td class="num">4</td><td class="num">2427 MHz</td><td class="num">2417 – 2437 MHz</td><td></td></tr>
+<tr data-ch="5" data-freq="2432"><td class="num">5</td><td class="num">2432 MHz</td><td class="num">2422 – 2442 MHz</td><td></td></tr>
+<tr data-ch="6" data-freq="2437"><td class="num">6</td><td class="num">2437 MHz</td><td class="num">2427 – 2447 MHz</td><td>비중첩 그룹</td></tr>
+<tr data-ch="7" data-freq="2442"><td class="num">7</td><td class="num">2442 MHz</td><td class="num">2432 – 2452 MHz</td><td></td></tr>
+<tr data-ch="8" data-freq="2447"><td class="num">8</td><td class="num">2447 MHz</td><td class="num">2437 – 2457 MHz</td><td></td></tr>
+<tr data-ch="9" data-freq="2452"><td class="num">9</td><td class="num">2452 MHz</td><td class="num">2442 – 2462 MHz</td><td></td></tr>
+<tr data-ch="10" data-freq="2457"><td class="num">10</td><td class="num">2457 MHz</td><td class="num">2447 – 2467 MHz</td><td></td></tr>
+<tr data-ch="11" data-freq="2462"><td class="num">11</td><td class="num">2462 MHz</td><td class="num">2452 – 2472 MHz</td><td>비중첩 그룹</td></tr>
+<tr data-ch="12" data-freq="2467"><td class="num">12</td><td class="num">2467 MHz</td><td class="num">2457 – 2477 MHz</td><td>국내 허용 · 1·6·11과 겹침</td></tr>
+<tr data-ch="13" data-freq="2472"><td class="num">13</td><td class="num">2472 MHz</td><td class="num">2462 – 2482 MHz</td><td>국내 허용 · 1·6·11과 겹침</td></tr>
+<tr data-ch="14" data-freq="2484"><td class="num">14</td><td class="num">2484 MHz</td><td class="num">2474 – 2494 MHz</td><td>일본 전용(11b) · 공식 예외</td></tr>
+</tbody>
+        </table>
+      </div>
+
+      <!-- 5 GHz -->
+      <div class="table-scroll" data-table="5" hidden>
+        <table class="tbl">
+          <caption class="sr-only">Wi-Fi 5 GHz 20 MHz 채널과 중심주파수</caption>
+          <thead>
+            <tr><th class="num">채널</th><th class="num">중심주파수</th><th class="num">U-NII 대역</th><th>비고</th></tr>
+          </thead>
+          <tbody>
+<tr data-ch="36" data-freq="5180"><td class="num">36</td><td class="num">5180 MHz</td><td>U-NII-1</td><td>국내 실내/저전력 조건</td></tr>
+<tr data-ch="40" data-freq="5200"><td class="num">40</td><td class="num">5200 MHz</td><td>U-NII-1</td><td></td></tr>
+<tr data-ch="44" data-freq="5220"><td class="num">44</td><td class="num">5220 MHz</td><td>U-NII-1</td><td></td></tr>
+<tr data-ch="48" data-freq="5240"><td class="num">48</td><td class="num">5240 MHz</td><td>U-NII-1</td><td></td></tr>
+<tr data-ch="52" data-freq="5260"><td class="num">52</td><td class="num">5260 MHz</td><td>U-NII-2A</td><td>DFS 필요</td></tr>
+<tr data-ch="56" data-freq="5280"><td class="num">56</td><td class="num">5280 MHz</td><td>U-NII-2A</td><td>DFS 필요</td></tr>
+<tr data-ch="60" data-freq="5300"><td class="num">60</td><td class="num">5300 MHz</td><td>U-NII-2A</td><td>DFS 필요</td></tr>
+<tr data-ch="64" data-freq="5320"><td class="num">64</td><td class="num">5320 MHz</td><td>U-NII-2A</td><td>DFS 필요</td></tr>
+<tr data-ch="100" data-freq="5500"><td class="num">100</td><td class="num">5500 MHz</td><td>U-NII-2C</td><td>DFS 필요 · 기상레이더 보호</td></tr>
+<tr data-ch="104" data-freq="5520"><td class="num">104</td><td class="num">5520 MHz</td><td>U-NII-2C</td><td>DFS 필요 · 기상레이더 보호</td></tr>
+<tr data-ch="108" data-freq="5540"><td class="num">108</td><td class="num">5540 MHz</td><td>U-NII-2C</td><td>DFS 필요 · 기상레이더 보호</td></tr>
+<tr data-ch="112" data-freq="5560"><td class="num">112</td><td class="num">5560 MHz</td><td>U-NII-2C</td><td>DFS 필요 · 기상레이더 보호</td></tr>
+<tr data-ch="116" data-freq="5580"><td class="num">116</td><td class="num">5580 MHz</td><td>U-NII-2C</td><td>DFS 필요 · 기상레이더 보호</td></tr>
+<tr data-ch="120" data-freq="5600"><td class="num">120</td><td class="num">5600 MHz</td><td>U-NII-2C</td><td>DFS 필요 · 기상레이더 보호</td></tr>
+<tr data-ch="124" data-freq="5620"><td class="num">124</td><td class="num">5620 MHz</td><td>U-NII-2C</td><td>DFS 필요 · 기상레이더 보호</td></tr>
+<tr data-ch="128" data-freq="5640"><td class="num">128</td><td class="num">5640 MHz</td><td>U-NII-2C</td><td>DFS 필요 · 기상레이더 보호</td></tr>
+<tr data-ch="132" data-freq="5660"><td class="num">132</td><td class="num">5660 MHz</td><td>U-NII-2C</td><td>DFS 필요 · 기상레이더 보호</td></tr>
+<tr data-ch="136" data-freq="5680"><td class="num">136</td><td class="num">5680 MHz</td><td>U-NII-2C</td><td>DFS 필요 · 기상레이더 보호</td></tr>
+<tr data-ch="140" data-freq="5700"><td class="num">140</td><td class="num">5700 MHz</td><td>U-NII-2C</td><td>DFS 필요 · 기상레이더 보호</td></tr>
+<tr data-ch="144" data-freq="5720"><td class="num">144</td><td class="num">5720 MHz</td><td>U-NII-2C</td><td>DFS 필요 · 기상레이더 보호</td></tr>
+<tr data-ch="149" data-freq="5745"><td class="num">149</td><td class="num">5745 MHz</td><td>U-NII-3</td><td></td></tr>
+<tr data-ch="153" data-freq="5765"><td class="num">153</td><td class="num">5765 MHz</td><td>U-NII-3</td><td></td></tr>
+<tr data-ch="157" data-freq="5785"><td class="num">157</td><td class="num">5785 MHz</td><td>U-NII-3</td><td></td></tr>
+<tr data-ch="161" data-freq="5805"><td class="num">161</td><td class="num">5805 MHz</td><td>U-NII-3</td><td></td></tr>
+<tr data-ch="165" data-freq="5825"><td class="num">165</td><td class="num">5825 MHz</td><td>U-NII-3</td><td>국내 허용 상단</td></tr>
+<tr data-ch="169" data-freq="5845"><td class="num">169</td><td class="num">5845 MHz</td><td>U-NII-3</td><td>국가별 허용 여부 확인</td></tr>
+<tr data-ch="173" data-freq="5865"><td class="num">173</td><td class="num">5865 MHz</td><td>U-NII-4 (지역별 상이)</td><td>국가별 허용 여부 확인</td></tr>
+<tr data-ch="177" data-freq="5885"><td class="num">177</td><td class="num">5885 MHz</td><td>U-NII-4 (지역별 상이)</td><td>국가별 허용 여부 확인</td></tr>
+</tbody>
+        </table>
+      </div>
+
+      <!-- 6 GHz -->
+      <div class="table-scroll" data-table="6" hidden>
+        <table class="tbl">
+          <caption class="sr-only">Wi-Fi 6 GHz 20 MHz 채널과 중심주파수 (80 MHz 블록 단위)</caption>
+          <thead>
+            <tr><th class="num">채널 (20 MHz)</th><th class="num">중심주파수</th><th class="num">80 MHz 블록</th><th>비고</th></tr>
+          </thead>
+          <tbody>
+<tr data-ch="1" data-freq="5955"><td class="num">1</td><td class="num">5955 MHz</td><td class="num">CH 1</td><td>첫 20 MHz 채널 (대역 시작 5925는 중심 아님)</td></tr>
+<tr data-ch="5" data-freq="5975"><td class="num">5</td><td class="num">5975 MHz</td><td class="num">CH 1</td><td></td></tr>
+<tr data-ch="9" data-freq="5995"><td class="num">9</td><td class="num">5995 MHz</td><td class="num">CH 1</td><td></td></tr>
+<tr data-ch="13" data-freq="6015"><td class="num">13</td><td class="num">6015 MHz</td><td class="num">CH 1</td><td></td></tr>
+<tr data-ch="17" data-freq="6035"><td class="num">17</td><td class="num">6035 MHz</td><td class="num">CH 17</td><td></td></tr>
+<tr data-ch="21" data-freq="6055"><td class="num">21</td><td class="num">6055 MHz</td><td class="num">CH 17</td><td></td></tr>
+<tr data-ch="25" data-freq="6075"><td class="num">25</td><td class="num">6075 MHz</td><td class="num">CH 17</td><td></td></tr>
+<tr data-ch="29" data-freq="6095"><td class="num">29</td><td class="num">6095 MHz</td><td class="num">CH 17</td><td></td></tr>
+<tr data-ch="33" data-freq="6115"><td class="num">33</td><td class="num">6115 MHz</td><td class="num">CH 33</td><td></td></tr>
+<tr data-ch="37" data-freq="6135"><td class="num">37</td><td class="num">6135 MHz</td><td class="num">CH 33</td><td>160 MHz 블록 기준 채널</td></tr>
+<tr data-ch="41" data-freq="6155"><td class="num">41</td><td class="num">6155 MHz</td><td class="num">CH 33</td><td></td></tr>
+<tr data-ch="45" data-freq="6175"><td class="num">45</td><td class="num">6175 MHz</td><td class="num">CH 33</td><td></td></tr>
+<tr data-ch="49" data-freq="6195"><td class="num">49</td><td class="num">6195 MHz</td><td class="num">CH 49</td><td></td></tr>
+<tr data-ch="53" data-freq="6215"><td class="num">53</td><td class="num">6215 MHz</td><td class="num">CH 49</td><td></td></tr>
+<tr data-ch="57" data-freq="6235"><td class="num">57</td><td class="num">6235 MHz</td><td class="num">CH 49</td><td></td></tr>
+<tr data-ch="61" data-freq="6255"><td class="num">61</td><td class="num">6255 MHz</td><td class="num">CH 49</td><td></td></tr>
+<tr data-ch="65" data-freq="6275"><td class="num">65</td><td class="num">6275 MHz</td><td class="num">CH 65</td><td></td></tr>
+<tr data-ch="69" data-freq="6295"><td class="num">69</td><td class="num">6295 MHz</td><td class="num">CH 65</td><td>160 MHz 블록 기준 채널</td></tr>
+<tr data-ch="73" data-freq="6315"><td class="num">73</td><td class="num">6315 MHz</td><td class="num">CH 65</td><td></td></tr>
+<tr data-ch="77" data-freq="6335"><td class="num">77</td><td class="num">6335 MHz</td><td class="num">CH 65</td><td></td></tr>
+<tr data-ch="81" data-freq="6355"><td class="num">81</td><td class="num">6355 MHz</td><td class="num">CH 81</td><td></td></tr>
+<tr data-ch="85" data-freq="6375"><td class="num">85</td><td class="num">6375 MHz</td><td class="num">CH 81</td><td></td></tr>
+<tr data-ch="89" data-freq="6395"><td class="num">89</td><td class="num">6395 MHz</td><td class="num">CH 81</td><td></td></tr>
+<tr data-ch="93" data-freq="6415"><td class="num">93</td><td class="num">6415 MHz</td><td class="num">CH 81</td><td></td></tr>
+<tr data-ch="97" data-freq="6435"><td class="num">97</td><td class="num">6435 MHz</td><td class="num">CH 97</td><td></td></tr>
+<tr data-ch="101" data-freq="6455"><td class="num">101</td><td class="num">6455 MHz</td><td class="num">CH 97</td><td>160 MHz 블록 기준 채널</td></tr>
+<tr data-ch="105" data-freq="6475"><td class="num">105</td><td class="num">6475 MHz</td><td class="num">CH 97</td><td></td></tr>
+<tr data-ch="109" data-freq="6495"><td class="num">109</td><td class="num">6495 MHz</td><td class="num">CH 97</td><td></td></tr>
+<tr data-ch="113" data-freq="6515"><td class="num">113</td><td class="num">6515 MHz</td><td class="num">CH 113</td><td></td></tr>
+<tr data-ch="117" data-freq="6535"><td class="num">117</td><td class="num">6535 MHz</td><td class="num">CH 113</td><td></td></tr>
+<tr data-ch="121" data-freq="6555"><td class="num">121</td><td class="num">6555 MHz</td><td class="num">CH 113</td><td></td></tr>
+<tr data-ch="125" data-freq="6575"><td class="num">125</td><td class="num">6575 MHz</td><td class="num">CH 113</td><td></td></tr>
+<tr data-ch="129" data-freq="6595"><td class="num">129</td><td class="num">6595 MHz</td><td class="num">CH 129</td><td></td></tr>
+<tr data-ch="133" data-freq="6615"><td class="num">133</td><td class="num">6615 MHz</td><td class="num">CH 129</td><td>160 MHz 블록 기준 채널</td></tr>
+<tr data-ch="137" data-freq="6635"><td class="num">137</td><td class="num">6635 MHz</td><td class="num">CH 129</td><td></td></tr>
+<tr data-ch="141" data-freq="6655"><td class="num">141</td><td class="num">6655 MHz</td><td class="num">CH 129</td><td></td></tr>
+<tr data-ch="145" data-freq="6675"><td class="num">145</td><td class="num">6675 MHz</td><td class="num">CH 145</td><td></td></tr>
+<tr data-ch="149" data-freq="6695"><td class="num">149</td><td class="num">6695 MHz</td><td class="num">CH 145</td><td></td></tr>
+<tr data-ch="153" data-freq="6715"><td class="num">153</td><td class="num">6715 MHz</td><td class="num">CH 145</td><td></td></tr>
+<tr data-ch="157" data-freq="6735"><td class="num">157</td><td class="num">6735 MHz</td><td class="num">CH 145</td><td></td></tr>
+<tr data-ch="161" data-freq="6755"><td class="num">161</td><td class="num">6755 MHz</td><td class="num">CH 161</td><td></td></tr>
+<tr data-ch="165" data-freq="6775"><td class="num">165</td><td class="num">6775 MHz</td><td class="num">CH 161</td><td>160 MHz 블록 기준 채널</td></tr>
+<tr data-ch="169" data-freq="6795"><td class="num">169</td><td class="num">6795 MHz</td><td class="num">CH 161</td><td></td></tr>
+<tr data-ch="173" data-freq="6815"><td class="num">173</td><td class="num">6815 MHz</td><td class="num">CH 161</td><td></td></tr>
+<tr data-ch="177" data-freq="6835"><td class="num">177</td><td class="num">6835 MHz</td><td class="num">CH 177</td><td></td></tr>
+<tr data-ch="181" data-freq="6855"><td class="num">181</td><td class="num">6855 MHz</td><td class="num">CH 177</td><td></td></tr>
+<tr data-ch="185" data-freq="6875"><td class="num">185</td><td class="num">6875 MHz</td><td class="num">CH 177</td><td></td></tr>
+<tr data-ch="189" data-freq="6895"><td class="num">189</td><td class="num">6895 MHz</td><td class="num">CH 177</td><td></td></tr>
+<tr data-ch="193" data-freq="6915"><td class="num">193</td><td class="num">6915 MHz</td><td class="num">CH 193</td><td></td></tr>
+<tr data-ch="197" data-freq="6935"><td class="num">197</td><td class="num">6935 MHz</td><td class="num">CH 193</td><td>160 MHz 블록 기준 채널</td></tr>
+<tr data-ch="201" data-freq="6955"><td class="num">201</td><td class="num">6955 MHz</td><td class="num">CH 193</td><td></td></tr>
+<tr data-ch="205" data-freq="6975"><td class="num">205</td><td class="num">6975 MHz</td><td class="num">CH 193</td><td></td></tr>
+<tr data-ch="209" data-freq="6995"><td class="num">209</td><td class="num">6995 MHz</td><td class="num">CH 209</td><td></td></tr>
+<tr data-ch="213" data-freq="7015"><td class="num">213</td><td class="num">7015 MHz</td><td class="num">CH 209</td><td></td></tr>
+<tr data-ch="217" data-freq="7035"><td class="num">217</td><td class="num">7035 MHz</td><td class="num">CH 209</td><td></td></tr>
+<tr data-ch="221" data-freq="7055"><td class="num">221</td><td class="num">7055 MHz</td><td class="num">CH 209</td><td></td></tr>
+<tr data-ch="225" data-freq="7075"><td class="num">225</td><td class="num">7075 MHz</td><td class="num">CH 225</td><td></td></tr>
+<tr data-ch="229" data-freq="7095"><td class="num">229</td><td class="num">7095 MHz</td><td class="num">CH 225</td><td>160 MHz 블록 기준 채널</td></tr>
+<tr data-ch="233" data-freq="7115"><td class="num">233</td><td class="num">7115 MHz</td><td class="num">CH 225</td><td>6 GHz 마지막 20 MHz 채널</td></tr>
+</tbody>
+        </table>
+      </div>
+
+      <div class="grid-3" style="margin-top:24px">
+        <div class="card tip-card">
+          <h3><span>2.4G</span> 비중첩은 1 · 6 · 11</h3>
+          <p>20 MHz 폭을 쓰면 채널 1·6·11만 서로 겹치지 않습니다. 채널 12·13까지 쓰는 국내 환경에서는 1·5·9·13 조합도 많이 씁니다.</p>
+        </div>
+        <div class="card tip-card">
+          <h3><span>5G</span> 36번부터 시작하는 이유</h3>
+          <p>5GHz는 5000 MHz를 0번으로 두고 5 MHz마다 번호를 붙였습니다. 36×5 = 180 → 5180 MHz. 그 아래 번호(32, 28…)는 실제로 쓰지 않습니다.</p>
+        </div>
+        <div class="card tip-card">
+          <h3><span>6G</span> 5925는 대역 끝, 5955가 채널 1</h3>
+          <p>6GHz 대역은 5925–7125 MHz이고, 첫 20 MHz 채널(채널 1)의 중심은 5955 MHz입니다. 5925를 채널 중심으로 착각하면 30 MHz가 어긋납니다.</p>
+        </div>
+      </div>
+
+      <p class="hint" style="margin-top:16px">
+        허용 채널과 출력 제한은 국가·연도별로 다릅니다. 국내는 2.4GHz 1–13ch, 5GHz는 5150–5350 / 5470–5725 / 5725–5850 구간,
+        6GHz는 5925–7125 MHz를 실내 조건으로 운용합니다. 실제 인증 시험 전에는 국립전파연구원(RRA) 고시를 확인하세요.
+      </p>
+    </div>
+  </section>
+
+  <!-- 광고 슬롯 B: 본문 중간 -->
+  <div class="ad-slot">
+    <span class="ad-label">Advertisement</span>
+    <div class="ad-box">
+      <span>Google AdSense 광고 영역</span>
+      <span class="size">반응형 (본문 폭에 맞춤)</span>
+    </div>
+    <!-- 애드센스 <ins> 태그 삽입 위치 (위 슬롯 A와 동일한 형식) -->
+  </div>
+
+  <!-- ================= FORMULA ================= -->
+  <section class="section" id="formula">
+    <div class="wrap">
+      <div class="section-head">
+        <h2><span class="num">04</span> 계산 공식</h2>
+        <p>외워두면 계측기 없이도 머리로 확인할 수 있는 식만 모았습니다. 모든 주파수 단위는 MHz입니다.</p>
+      </div>
+
+      <div class="grid-2">
+        <div class="card" style="padding:22px">
+          <h3 style="font-size:16px;margin-bottom:6px">Bluetooth</h3>
+          <div class="formula">f = <b>F₀</b> + <b>ΔF</b> × k</div>
+          <div class="prose">
+            <p>
+              F₀는 밴드 시작 주파수, ΔF는 채널 간격입니다. BR/EDR(DH5)은 ΔF = 1 MHz, LE는 ΔF = 2 MHz이고,
+              역방향은 <code>k = (f − F₀) / ΔF</code>로 구합니다. 나눈 값이 정수가 아니면 그 주파수는 채널 중심이 아닙니다.
+            </p>
+            <div class="formula">2441 = 2402 + 1 × 39&nbsp;&nbsp;→&nbsp;&nbsp;Band 0, CH 39 (DH5)</div>
+            <div class="formula">2480 = 2402 + 2 × 39&nbsp;&nbsp;→&nbsp;&nbsp;Band 0, CH 39 (BLE)</div>
+            <p style="margin-top:10px">
+              같은 “CH 39”라도 표준에 따라 39 MHz 차이가 납니다. 이 한 줄이 시험 주파수를 잘못 잡는 실수의 대부분입니다.
+            </p>
+          </div>
+        </div>
+
+        <div class="card" style="padding:22px">
+          <h3 style="font-size:16px;margin-bottom:6px">Wi-Fi</h3>
+          <div class="formula">2.4 GHz&nbsp;: f = <b>2407</b> + 5n&nbsp;&nbsp;(n = 1 … 13)</div>
+          <div class="formula">5 GHz&nbsp;&nbsp;&nbsp;: f = <b>5000</b> + 5n</div>
+          <div class="formula">6 GHz&nbsp;&nbsp;&nbsp;: f = <b>5950</b> + 5n</div>
+          <div class="prose">
+            <p style="margin-top:10px">
+              채널 14는 공식과 어긋나는 유일한 예외로, 일본 11b 전용 <strong>2484 MHz</strong>입니다.
+              공식대로면 2477이 나오니 주의하세요. 역방향은 <code>n = (f − 기준) / 5</code>를 반올림해 구합니다.
+            </p>
+            <div class="formula">5180 = 5000 + 5 × 36&nbsp;&nbsp;→&nbsp;&nbsp;5 GHz CH 36</div>
+            <div class="formula">5955 = 5950 + 5 × 1&nbsp;&nbsp;&nbsp;&nbsp;→&nbsp;&nbsp;6 GHz CH 1</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="padding:22px;margin-top:16px">
+        <h3 style="font-size:16px;margin-bottom:8px">채널 폭과 중심주파수의 관계</h3>
+        <div class="prose">
+          <p>
+            채널 폭이 40·80·160 MHz로 넓어져도 표에 적힌 <strong>중심주파수는 변하지 않습니다</strong>.
+            넓은 채널은 여러 20 MHz 채널을 묶어 하나의 중심을 갖는 것뿐입니다. 예를 들어 6GHz의 80 MHz 블록은
+            채널 1·5·9·13을 묶고, 그 중심은 5985 MHz입니다.
+          </p>
+          <p>
+            반대로 <strong>점유대역폭(OBW)</strong>은 변조 방식에 따라 달라집니다. 802.11ax 20 MHz 채널의 99% 점유대역폭은
+            대략 18–19 MHz로, 채널 폭보다 조금 좁게 측정되는 것이 정상입니다. 측정값이 채널 폭과 똑같이 나오면
+            분석기 RBW·스팬 설정을 먼저 확인하세요.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= TIPS ================= -->
+  <section class="section" id="tips">
+    <div class="wrap">
+      <div class="section-head">
+        <h2><span class="num">05</span> RF 시험·검증 팁</h2>
+        <p>
+          주파수를 맞췄는데도 결과가 어긋날 때 실제로 확인하는 항목들입니다. 시험실에서 자주 반복되는 순서로 적었습니다.
+        </p>
+      </div>
+
+      <div class="grid-2">
+        <div class="card tip-card">
+          <h3><span>01</span> 채널 번호는 “시험 모드”의 값</h3>
+          <p>
+            채널 번호는 제품이 시험 모드(TX test mode, DTM)에 들어갔을 때만 고정됩니다. 일반 운용 중에는 호핑·재전송으로
+            채널이 계속 바뀌므로, 스펙트럼이 흔들리면 먼저 호핑이 꺼졌는지 확인하세요. Bluetooth는 LMP / HCI 명령으로,
+            Wi-Fi는 벤더 시험 툴로 채널을 고정합니다.
+          </p>
+        </div>
+
+        <div class="card tip-card">
+          <h3><span>02</span> 전도(conducted)와 복사(radiated)</h3>
+          <p>
+            케이블로 빼서 재는 전도 시험은 케이블·커넥터 손실을 보정해야 합니다. 6 GHz에서는 1 m 케이블이 2 dB 이상
+            감쇠하기도 합니다. 복사 시험은 안테나 이득과 측정 거리(보통 3 m) 손실을 함께 계산합니다.
+          </p>
+        </div>
+
+        <div class="card tip-card">
+          <h3><span>03</span> 출력과 EIRP는 다릅니다</h3>
+          <p>
+            규제에서 보는 값은 대개 EIRP입니다. <code>EIRP = 출력 + 안테나 이득 − 급전 손실</code>로 계산합니다.
+            예를 들어 10 dBm 출력, 3 dBi 안테나, 1 dB 손실이면 EIRP는 12 dBm입니다. 칩 출력만 보고 판단하면 2 dB씩 어긋납니다.
+          </p>
+        </div>
+
+        <div class="card tip-card">
+          <h3><span>04</span> 주파수 오차는 ppm으로 봅니다</h3>
+          <p>
+            20 ppm은 2402 MHz에서 약 48 kHz, 5955 MHz에서 약 119 kHz입니다. 같은 ppm이라도 대역이 높을수록 절대 오차가 커지므로
+            6 GHz 시험에서 캐리어 오프셋이 크게 보이는 것은 정상 범위일 수 있습니다. 기준은 표준별 허용치로 판단하세요.
+          </p>
+        </div>
+
+        <div class="card tip-card">
+          <h3><span>05</span> 고조파가 다른 대역을 때립니다</h3>
+          <p>
+            2.4 GHz의 2차 고조파는 4.8 GHz 부근, 5 GHz 대역 하단(5150)보다 아래입니다. 대역외 마스크나 4.9 GHz 대역을 쓰는
+            지역에서는 이 성분이 문제가 될 수 있습니다. 스퓨리어스 측정은 항상 “기본파 대비 dBc”와 “절대 레벨”을 함께 보세요.
+          </p>
+        </div>
+
+        <div class="card tip-card">
+          <h3><span>06</span> 채널 경계가 애매한 주파수</h3>
+          <p>
+            표에 없는 주파수(예: 2477 MHz)를 넣으면 채널 중심이 아닙니다. 이 계산기는 그런 값을 <strong>≈</strong>로 표시하고
+            가장 가까운 채널 중심을 함께 보여줍니다. 성적서에 적힌 주파수가 중심에서 벗어나 있다면 그 자체가 검토 대상입니다.
+          </p>
+        </div>
+      </div>
+
+      <div class="card" style="padding:22px;margin-top:16px">
+        <h3 style="font-size:16px;margin-bottom:8px">검증 순서 요약</h3>
+        <div class="prose">
+          <ol>
+            <li>시험 표준(DH5/BR-EDR, LE, 802.11ax 등)과 채널 번호 체계를 확정한다.</li>
+            <li>이 계산기로 채널 → 중심주파수를 확인하고 계측기 center frequency에 입력한다.</li>
+            <li>스팬은 채널 폭의 3–5배로 두고, RBW는 스팬/1000 근처에서 시작한다.</li>
+            <li>최대 출력, 점유대역폭, 대역외 방출 순으로 측정하고 손실 보정값을 기록한다.</li>
+            <li>결과가 규제 한계에 가까우면 안테나·급전 손실·펌웨어 출력 설정을 함께 확인한다.</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= FAQ ================= -->
+  <section class="section" id="faq">
+    <div class="wrap">
+      <div class="section-head">
+        <h2><span class="num">06</span> 자주 묻는 질문</h2>
+        <p>계산기를 쓰다가 가장 많이 나오는 질문들입니다.</p>
+      </div>
+
+      <div class="faq">
+        <details class="faq-item">
+          <summary>Band 0은 무슨 뜻인가요?</summary>
+          <div class="faq-body">
+            <p>
+              Bluetooth 시험에서 채널을 대역별로 나눠 부를 때 쓰는 번호입니다. Band 0이 2.4GHz ISM(2402–2480 MHz)이고,
+              5GHz·6GHz 시험 대역이 Band 1, 2, 4~7로 이어집니다. 이 계산기는 0, 1, 2, 4, 5, 6, 7을 지원합니다.
+            </p>
+            <p>
+              계측기마다 밴드 표기가 다를 수 있으니, 장비가 “Band 2, CH 62”처럼 표시하면 그 장비의 채널 표를 기준으로
+              해석해야 합니다. 이 계산기의 표는 시작 주파수와 간격을 함께 보여주므로 대조하기 쉽습니다.
+            </p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>DH5와 BLE는 결과가 왜 다른가요?</summary>
+          <div class="faq-body">
+            <p>
+              DH5는 BR/EDR의 1 MHz 간격(79채널) 기준이고, BLE는 2 MHz 간격(40채널) 기준입니다.
+              그래서 같은 Band 0 · CH 39라도 DH5는 2441 MHz, BLE는 2480 MHz가 됩니다. 39 MHz나 차이가 나니
+              표준 선택을 잘못하면 시험 주파수가 통째로 어긋납니다.
+            </p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>2.4GHz 채널 14는 왜 2484 MHz인가요?</summary>
+          <div class="faq-body">
+            <p>
+              채널 1–13은 <code>2407 + 5n</code>이 정확히 맞지만, 채널 14는 일본 11b 전용으로 2484 MHz입니다.
+              공식에 14를 넣으면 2477이 나와 7 MHz 어긋납니다. 이 계산기는 채널 14를 2484 MHz로 따로 처리합니다.
+              국내에서는 채널 14를 사용하지 않습니다.
+            </p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>5GHz 채널 번호가 36부터인 이유는요?</summary>
+          <div class="faq-body">
+            <p>
+              5GHz는 5000 MHz를 기준으로 5 MHz마다 번호를 붙이는 방식이라, 36번이 5180 MHz가 됩니다.
+              32번(5160) 이하 번호는 5GHz 대역 하단 경계와 맞지 않아 실제 채널로 쓰지 않습니다.
+              그래서 실사용 채널은 36번부터 시작합니다.
+            </p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>6GHz에서 5925와 5955는 무엇이 다른가요?</summary>
+          <div class="faq-body">
+            <p>
+              5925 MHz는 6GHz 대역의 시작 경계(edge)이고, 5955 MHz는 첫 20 MHz 채널인 채널 1의 중심입니다.
+              일부 계측기는 대역 시작을 기준으로 채널을 표시해 30 MHz 차이가 생기기도 합니다.
+              이 계산기는 5955 MHz를 채널 1로 계산합니다.
+            </p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>DFS 채널은 무엇을 주의해야 하나요?</summary>
+          <div class="faq-body">
+            <p>
+              5GHz의 52–64, 100–144 채널은 레이더와 주파수를 공유해 DFS(동적 주파수 선택)가 필요합니다.
+              시험 중에도 채널이 바뀌거나 CAC 대기(수십 초)가 걸릴 수 있어, 측정 시간이 들쭉날쭉하면
+              DFS 동작을 먼저 의심하세요. 성적서에는 실제 송신 채널이 반영됐는지 확인해야 합니다.
+            </p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>값을 여러 개 한 번에 계산할 수 있나요?</summary>
+          <div class="faq-body">
+            <p>
+              네. 주파수나 채널은 쉼표로 구분해 넣으면 됩니다. 채널 → 주파수 방향에서는 밴드와 채널을 각각 여러 개
+              넣을 수 있고, 이때는 조합(곱)으로 계산됩니다. 예를 들어 밴드 0,2와 채널 0,62를 넣으면 4개 결과가 나옵니다.
+            </p>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>계산 결과가 계측기·성적서와 다릅니다.</summary>
+          <div class="faq-body">
+            <p>아래 순서로 확인해 보세요.</p>
+            <ul>
+              <li>표준 선택(DH5 / BLE)이 실제 시험 모드와 같은지</li>
+              <li>채널 번호가 0부터 시작하는지 1부터 시작하는지</li>
+              <li>6GHz에서 5925 기준과 5955 기준 중 무엇을 쓰는지</li>
+              <li>주파수 단위가 MHz인지 kHz·GHz인지</li>
+              <li>소수점 반올림(내림/반올림) 차이</li>
+            </ul>
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>계산기는 어떤 기준으로 만들었나요?</summary>
+          <div class="faq-body">
+            <p>
+              Bluetooth BR/EDR·LE의 2.4GHz 채널 식과, IEEE 802.11의 채널화(2.4/5/6GHz)를 기준으로 했습니다.
+              국가별 허용 채널·출력 규제는 포함하지 않으므로, 인증 시험 전에는 각국 고시를 함께 확인해야 합니다.
+            </p>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ABOUT ================= -->
+  <section class="section" id="about">
+    <div class="wrap">
+      <div class="section-head">
+        <h2><span class="num">07</span> FreqCal 소개</h2>
+      </div>
+      <div class="grid-2">
+        <div class="card" style="padding:22px">
+          <div class="prose">
+            <p>
+              FreqCal은 Bluetooth와 Wi-Fi의 주파수·채널을 오가며 확인하려고 만든 작은 계산기입니다.
+              시험실에서 성적서 숫자와 계측기 화면을 대조할 때, 스프레드시트 대신 바로 열어 쓰도록 만들었습니다.
+            </p>
+            <p>
+              모든 계산은 브라우저 안에서 끝나고 입력값을 서버로 보내지 않습니다. 인터넷이 느린 시험실이나
+              사내망에서도 그대로 동작합니다.
+            </p>
+          </div>
+        </div>
+        <div class="card" style="padding:22px">
+          <h3 style="font-size:16px;margin-bottom:8px">문의</h3>
+          <div class="prose">
+            <p>
+              계산 결과가 이상하거나, 지원하면 좋을 대역·표준이 있으면 메일로 알려주세요.
+              개인적인 사용 문의도 환영합니다.
+            </p>
+            <p><a href="mailto:bird0@kakao.com">bird0@kakao.com</a></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 하단 고정/배치 배너 ================= -->
+  <div class="ad-slot ad-sticky" aria-label="광고">
+    <span class="ad-label">Advertisement</span>
+    <div class="ad-box">
+      <span>Google AdSense 광고 영역</span>
+      <span class="size">320×50 (모바일 고정) · 728×90 (데스크톱)</span>
+    </div>
+    <!--
+      모바일 하단 고정 배너용 애드센스 코드 위치.
+      <ins class="adsbygoogle" style="display:inline-block;width:320px;height:50px"
+           data-ad-client="ca-pub-XXXXXXXXXXXXXXXX" data-ad-slot="0000000000"></ins>
+      데스크톱은 728×90 사이즈 고정 슬롯을 따로 생성해 같은 위치에 넣으면 됩니다.
+    -->
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <strong>📶 FreqCal</strong>
+        <p>Bluetooth · Wi-Fi 주파수 ↔ 채널 계산기. 모든 계산은 브라우저에서 이루어집니다.</p>
+      </div>
+      <div class="footer-links">
+        <a href="#calculator">계산기</a>
+        <a href="#bt-ref">Bluetooth 표</a>
+        <a href="#wifi-ref">Wi-Fi 표</a>
+        <a href="#faq">FAQ</a>
+        <button type="button" data-open-privacy>개인정보처리방침</button>
+        <a href="mailto:bird0@kakao.com">문의</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>Made by <strong>Bird zero</strong> · Contact: <a href="mailto:bird0@kakao.com">bird0@kakao.com</a></p>
+      <p class="mono">Version v1.0.0 · © 2026 FreqCal</p>
+    </div>
+    <p class="hint" style="margin-top:10px">
+      이 사이트는 Google AdSense를 통해 광고를 게재하며, 광고 게재에 쿠키가 사용될 수 있습니다.
+      자세한 내용은 <button type="button" class="linklike" data-open-privacy style="appearance:none;background:none;border:0;padding:0;color:var(--accent);font:inherit;cursor:pointer;text-decoration:underline">개인정보처리방침</button>을 참고하세요.
+    </p>
+    <!--
+      ads.txt (사이트 루트에 게시):
+      google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0
+    -->
+  </div>
+</footer>
+
+<!-- ================= 개인정보처리방침 ================= -->
+<dialog class="modal" id="privacy-dialog" aria-labelledby="privacy-title">
+  <div class="modal-head">
+    <h2 id="privacy-title">개인정보처리방침</h2>
+    <button type="button" class="icon-btn" id="privacy-close" aria-label="닫기">✕</button>
+  </div>
+  <div class="modal-body">
+    <p class="meta">시행일: 2026년 12월 9일 · 최종 개정: 2026년 12월 10일</p>
+    <p class="meta">전체 페이지로 보기: <a href="privacy.html">freqcal.kro.kr/privacy.html</a></p>
+
+    <h3>1. 총칙</h3>
+    <p>
+      FreqCal(이하 “사이트”)은 이용자의 개인정보를 소중히 다루며, 「개인정보 보호법」 등 관련 법령을 준수합니다.
+      본 방침은 사이트가 어떤 정보를 어떤 목적으로 처리하는지 설명합니다.
+    </p>
+
+    <h3>2. 수집하는 정보</h3>
+    <p>
+      사이트의 계산 기능은 이용자의 입력값을 서버로 전송하지 않으며, 계산은 브라우저 안에서만 이루어집니다.
+      사이트가 직접 회원가입을 받지 않으므로 이름·주민등록번호·카드번호 같은 정보를 수집하지 않습니다.
+    </p>
+    <ul>
+      <li>이메일로 문의한 경우: 회신을 위한 이메일 주소와 문의 내용</li>
+      <li>자동 수집: 접속 기록(IP, 브라우저 종류, 방문 시각), 쿠키 및 유사 기술</li>
+      <li>브라우저 저장소: 라이트/다크 테마 설정값(이용자 기기에만 저장)</li>
+    </ul>
+
+    <h3>3. 이용 목적</h3>
+    <ul>
+      <li>문의에 대한 회신</li>
+      <li>사이트 이용 통계 분석과 화면 개선</li>
+      <li>광고 게재 및 광고 성과 측정</li>
+    </ul>
+
+    <h3>4. 쿠키와 제3자 광고</h3>
+    <p>
+      사이트는 Google AdSense를 통해 광고를 게재합니다. Google을 포함한 제3자 광고 사업자는 쿠키를 사용하여
+      이용자가 이 사이트와 다른 사이트를 방문한 기록을 바탕으로 광고를 표시할 수 있습니다.
+    </p>
+    <p>
+      Android 앱 버전에서는 같은 목적의 배너 광고를 Google AdMob으로 게재하며, 이때 광고 식별자(Advertising ID)와
+      기기·앱 정보가 Google에 의해 처리될 수 있습니다.
+    </p>
+    <ul>
+      <li>Google의 광고 쿠키 사용에 대한 자세한 내용은 Google 광고 정책 페이지에서 확인할 수 있습니다.</li>
+      <li>맞춤 광고는 <a href="https://adssettings.google.com" target="_blank" rel="noopener">Google 광고 설정</a>에서 해제할 수 있습니다.</li>
+      <li>제3자 광고 사업자의 맞춤 광고는 <a href="https://www.aboutads.info/choices/" target="_blank" rel="noopener">aboutads.info</a>에서 일괄 해제할 수 있습니다.</li>
+      <li>Android 기기에서는 <b>설정 → Google → 광고</b>에서 광고 ID를 재설정하거나 맞춤 광고를 끌 수 있습니다.</li>
+      <li>유럽경제지역(EEA)·영국 이용자에게는 Google이 인증한 동의 관리 플랫폼(CMP)을 통해 광고 쿠키 동의를 받습니다.</li>
+    </ul>
+    <p>브라우저 설정에서 쿠키를 차단할 수 있으나, 이 경우 광고가 이용자 관심사와 무관하게 표시될 수 있습니다.</p>
+
+    <h3>5. 보유 및 파기</h3>
+    <p>
+      이메일 문의 기록은 회신 완료 후 3년 이내에 파기하며, 그 외 자동 수집 정보는 수집 목적 달성 시 또는
+      서비스 종료 시 지체 없이 파기합니다. 전자적 파일은 복구할 수 없는 방법으로 삭제합니다.
+    </p>
+
+    <h3>6. 제3자 제공</h3>
+    <p>
+      사이트는 이용자의 개인정보를 제3자에게 판매하거나 제공하지 않습니다. 다만 광고·통계 서비스 제공을 위해
+      Google LLC 등에 쿠키 기반 정보가 처리될 수 있으며, 이는 위 4항에 설명한 범위에 한정됩니다.
+    </p>
+
+    <h3>7. 이용자의 권리</h3>
+    <p>
+      이용자는 언제든지 자신의 개인정보 열람·정정·삭제·처리정지를 요구할 수 있습니다. 요청은 아래 문의처로 보내주시면
+      지체 없이 조치합니다. 캘리포니아 거주자는 CCPA에 따라 정보 판매 거부 권리를 가지며, 사이트는 개인정보를 판매하지 않습니다.
+    </p>
+
+    <h3>8. 아동의 개인정보</h3>
+    <p>사이트는 만 14세 미만 아동을 대상으로 하지 않으며, 아동의 개인정보를 의도적으로 수집하지 않습니다.</p>
+
+    <h3>9. 방침의 변경</h3>
+    <p>
+      본 방침이 변경되면 사이트 내 공지 또는 본 페이지 갱신으로 알립니다. 중요한 변경이 있는 경우 시행일 7일 전에 안내합니다.
+    </p>
+
+    <h3>10. 문의처</h3>
+    <p>개인정보 관련 문의: <a href="mailto:bird0@kakao.com">bird0@kakao.com</a> (FreqCal 운영자 Bird zero)</p>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- ============================================================
+     계산 엔진 (다른 스크립트/테스트에서 재사용할 수 있도록 분리)
+     ============================================================ -->
+<script id="freqcal-engine">
+var FreqCal = (function () {
+  "use strict";
+
+  /* Bluetooth 시험 밴드: 시작 주파수 + 채널 간격 × 채널 번호 */
+  var BT_STEP = { DH5: 1, BLE: 2 };
+
+  var BT_BANDS = [
+    { id: 0, name: "2.4 GHz ISM",     start: 2402, min: 2402, max: 2480 },
+    { id: 1, name: "5.15–5.25 GHz",   start: 5150, min: 5150, max: 5250 },
+    { id: 2, name: "5.725–5.85 GHz",  start: 5725, min: 5725, max: 5850 },
+    { id: 4, name: "5.925–6.05 GHz",  start: 5925, min: 5925, max: 6050 },
+    { id: 5, name: "6.051–6.175 GHz", start: 6051, min: 6051, max: 6175 },
+    { id: 6, name: "6.176–6.3 GHz",   start: 6176, min: 6176, max: 6300 },
+    { id: 7, name: "6.301–6.425 GHz", start: 6301, min: 6301, max: 6425 }
+  ];
+
+  /* Wi-Fi: 기준 주파수 + 5 MHz × 채널 번호 (2.4GHz 채널 14만 예외) */
+  var WIFI_BANDS = [
+    { id: "2.4", label: "2.4 GHz", start: 2407, step: 5, min: 2412, max: 2484, chMin: 1, chMax: 14, dfs: [] },
+    { id: "5",   label: "5 GHz",   start: 5000, step: 5, min: 5150, max: 5900, chMin: 30, chMax: 180, dfs: [[52, 64], [100, 144]] },
+    { id: "6",   label: "6 GHz",   start: 5950, step: 5, min: 5955, max: 7115, chMin: 1, chMax: 233, dfs: [] }
+  ];
+
+  function fmt(n) {
+    if (!isFinite(n)) return String(n);
+    var r = Math.round(n * 1000) / 1000;
+    return String(r);
+  }
+
+  function findBtBand(id) {
+    for (var i = 0; i < BT_BANDS.length; i++) {
+      if (BT_BANDS[i].id === id) return BT_BANDS[i];
+    }
+    return null;
+  }
+
+  function findWifiBand(id) {
+    for (var i = 0; i < WIFI_BANDS.length; i++) {
+      if (WIFI_BANDS[i].id === id) return WIFI_BANDS[i];
+    }
+    return null;
+  }
+
+  function stepOf(standard) {
+    var s = BT_STEP[standard];
+    if (!s) throw new Error("표준(Standard)은 DH5 또는 BLE 중에서 골라야 합니다.");
+    return s;
+  }
+
+  function isDfs(band, channel) {
+    for (var i = 0; i < band.dfs.length; i++) {
+      if (channel >= band.dfs[i][0] && channel <= band.dfs[i][1]) return true;
+    }
+    return false;
+  }
+
+  /* 채널 → 주파수 (Bluetooth) */
+  function btChannelToFreq(bandId, channel, standard) {
+    var step = stepOf(standard);
+    var band = findBtBand(bandId);
+    if (!band) {
+      throw new Error("Band " + bandId + " 은 지원하지 않습니다. 0, 1, 2, 4, 5, 6, 7 중에서 고르세요.");
+    }
+    if (typeof channel !== "number" || !isFinite(channel) || Math.floor(channel) !== channel) {
+      throw new Error("채널은 정수여야 합니다. (입력값: " + channel + ")");
+    }
+    if (channel < 0) {
+      throw new Error("채널 번호는 0 이상이어야 합니다. (Band " + bandId + " · CH " + channel + ")");
+    }
+    var freq = band.start + step * channel;
+    if (freq < band.min || freq > band.max) {
+      throw new Error(
+        "Band " + bandId + " · CH " + channel + " 은 " + fmt(freq) + " MHz 로, 대역 범위(" +
+        band.min + "–" + band.max + " MHz)를 벗어납니다."
+      );
+    }
+    return {
+      band: band.id, bandName: band.name, channel: channel,
+      freq: freq, center: freq, exact: true, standard: standard
+    };
+  }
+
+  /* 주파수 → 채널 (Bluetooth) */
+  function btFreqToChannel(freq, standard) {
+    var step = stepOf(standard);
+    var i, band;
+    for (i = 0; i < BT_BANDS.length; i++) {
+      band = BT_BANDS[i];
+      if (freq >= band.min && freq <= band.max) {
+        var ch = Math.floor((freq - band.start) / step + 1e-9);
+        var center = band.start + ch * step;
+        if (center > band.max) {
+          ch -= 1;
+          center = band.start + ch * step;
+        }
+        if (ch < 0) ch = 0;
+        return {
+          band: band.id, bandName: band.name, channel: ch,
+          freq: freq, center: center,
+          exact: Math.abs(center - freq) < 1e-6, standard: standard
+        };
+      }
+    }
+    throw new Error(
+      fmt(freq) + " MHz 는 Bluetooth 시험 대역에 없습니다. " +
+      "(2.4GHz 2402–2480 / 5GHz 5150–5250·5725–5850 / 6GHz 5925–6425 MHz)"
+    );
+  }
+
+  /* 채널 → 주파수 (Wi-Fi) */
+  function wifiChannelToFreq(bandId, channel) {
+    var band = findWifiBand(bandId);
+    if (!band) throw new Error("Wi-Fi 대역은 2.4, 5, 6 GHz 중에서 골라야 합니다.");
+    if (typeof channel !== "number" || !isFinite(channel) || Math.floor(channel) !== channel) {
+      throw new Error("채널은 정수여야 합니다. (입력값: " + channel + ")");
+    }
+    var freq = (band.id === "2.4" && channel === 14) ? 2484 : band.start + band.step * channel;
+    if (channel < band.chMin || channel > band.chMax || freq < band.min || freq > band.max) {
+      throw new Error(
+        band.label + " 채널 " + channel + " 은 범위를 벗어납니다. (" +
+        band.label + " 채널 " + band.chMin + "–" + band.chMax + ")"
+      );
+    }
+    return {
+      band: band.id, bandLabel: band.label, channel: channel,
+      freq: freq, center: freq, exact: true, dfs: isDfs(band, channel)
+    };
+  }
+
+  /* 주파수 → 채널 (Wi-Fi) */
+  function wifiFreqToChannel(freq) {
+    var i, band, ch, center;
+    for (i = 0; i < WIFI_BANDS.length; i++) {
+      band = WIFI_BANDS[i];
+      if (freq < band.min || freq > band.max) continue;
+      ch = (band.id === "2.4" && Math.abs(freq - 2484) < 1e-6)
+        ? 14
+        : Math.round((freq - band.start) / band.step);
+      center = (band.id === "2.4" && ch === 14) ? 2484 : band.start + band.step * ch;
+      if (ch < band.chMin || ch > band.chMax) continue;
+      return {
+        band: band.id, bandLabel: band.label, channel: ch,
+        freq: freq, center: center,
+        exact: Math.abs(center - freq) < 1e-6, dfs: isDfs(band, ch)
+      };
+    }
+    throw new Error(
+      fmt(freq) + " MHz 는 Wi-Fi 채널 중심주파수가 아닙니다. " +
+      "(2.4GHz 2412–2472 / 5GHz 5150–5900 / 6GHz 5955–7115 MHz)"
+    );
+  }
+
+  return {
+    BT_STEP: BT_STEP,
+    BT_BANDS: BT_BANDS,
+    WIFI_BANDS: WIFI_BANDS,
+    fmt: fmt,
+    btChannelToFreq: btChannelToFreq,
+    btFreqToChannel: btFreqToChannel,
+    wifiChannelToFreq: wifiChannelToFreq,
+    wifiFreqToChannel: wifiFreqToChannel
+  };
+})();
+</script>
+
+<!-- ============================================================
+     화면 동작
+     ============================================================ -->
+<script>
+(function () {
+  "use strict";
+
+  var $ = function (sel, root) { return (root || document).querySelector(sel); };
+  var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+
+  /* ---------- 테마 ---------- */
+  var themeBtn = $("#theme-toggle");
+  function paintTheme() {
+    var light = document.documentElement.getAttribute("data-theme") === "light";
+    themeBtn.textContent = light ? "🌙" : "☀️";
+    themeBtn.setAttribute("aria-label", light ? "다크 모드로 전환" : "라이트 모드로 전환");
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", light ? "#f5f7fa" : "#0b1220");
+  }
+  themeBtn.addEventListener("click", function () {
+    var next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", next);
+    try { localStorage.setItem("freqcal-theme", next); } catch (e) {}
+    paintTheme();
+  });
+  paintTheme();
+
+  /* ---------- 토스트 ---------- */
+  var toastEl = $("#toast");
+  var toastTimer = null;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("is-on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove("is-on"); }, 1800);
+  }
+
+  /* ---------- 탭 ---------- */
+  var tabs = $$(".tab");
+  function activateTab(id) {
+    tabs.forEach(function (t) {
+      var on = t.getAttribute("data-tab") === id;
+      t.classList.toggle("is-active", on);
+      t.setAttribute("aria-selected", on ? "true" : "false");
+      t.tabIndex = on ? 0 : -1;
+    });
+    $$("[data-panel]").forEach(function (panel) {
+      panel.hidden = panel.getAttribute("data-panel") !== id;
+    });
+  }
+  tabs.forEach(function (tab, index) {
+    tab.addEventListener("click", function () { activateTab(tab.getAttribute("data-tab")); });
+    tab.addEventListener("keydown", function (e) {
+      var next = null;
+      if (e.key === "ArrowRight" || e.key === "ArrowDown") next = tabs[(index + 1) % tabs.length];
+      if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = tabs[(index - 1 + tabs.length) % tabs.length];
+      if (e.key === "Home") next = tabs[0];
+      if (e.key === "End") next = tabs[tabs.length - 1];
+      if (next) {
+        e.preventDefault();
+        activateTab(next.getAttribute("data-tab"));
+        next.focus();
+      }
+    });
+  });
+
+  /* ---------- 공용 헬퍼 ---------- */
+  function initSeg(root, initial, onChange) {
+    var buttons = $$(".seg-btn", root);
+    function set(value, silent) {
+      buttons.forEach(function (b) {
+        var on = b.getAttribute("data-value") === value;
+        b.classList.toggle("is-active", on);
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+      if (!silent) onChange(value);
+    }
+    buttons.forEach(function (b) {
+      b.addEventListener("click", function () { set(b.getAttribute("data-value")); });
+    });
+    set(initial, true);
+    return { set: set, value: function () { return initial; } };
+  }
+
+  function parseTokens(raw) {
+    return String(raw).split(/[\s,;]+/).map(function (s) { return s.trim(); }).filter(function (s) { return s !== ""; });
+  }
+
+  var EMPTY_STATES = {
+    freq: { icon: "📡", text: "주파수를 넣으면 밴드와 채널을 계산합니다." },
+    chan: { icon: "📶", text: "밴드와 채널을 넣으면 중심주파수를 계산합니다." }
+  };
+
+  function renderEmpty(el, kind) {
+    el.textContent = "";
+    var box = document.createElement("div");
+    box.className = "empty";
+    var big = document.createElement("div");
+    big.className = "big";
+    big.textContent = EMPTY_STATES[kind].icon;
+    var t = document.createElement("div");
+    t.textContent = EMPTY_STATES[kind].text;
+    box.appendChild(big);
+    box.appendChild(t);
+    el.appendChild(box);
+  }
+
+  function renderNotice(el, messages) {
+    if (!messages.length) return;
+    var box = document.createElement("div");
+    box.className = "notice warn";
+    var ico = document.createElement("span");
+    ico.className = "ico";
+    ico.textContent = "!";
+    box.appendChild(ico);
+    var inner = document.createElement("div");
+    if (messages.length === 1) {
+      inner.textContent = messages[0];
+    } else {
+      var ul = document.createElement("ul");
+      messages.forEach(function (m) {
+        var li = document.createElement("li");
+        li.textContent = m;
+        ul.appendChild(li);
+      });
+      inner.appendChild(ul);
+    }
+    box.appendChild(inner);
+    el.appendChild(box);
+  }
+
+  function renderTable(el, headers, rows, numericCols) {
+    var wrap = document.createElement("div");
+    wrap.className = "table-wrap";
+    var table = document.createElement("table");
+    table.className = "tbl";
+    var thead = document.createElement("thead");
+    var trh = document.createElement("tr");
+    headers.forEach(function (h, i) {
+      var th = document.createElement("th");
+      if (numericCols.indexOf(i) >= 0) th.className = "num";
+      th.textContent = h;
+      trh.appendChild(th);
+    });
+    thead.appendChild(trh);
+    table.appendChild(thead);
+    var tbody = document.createElement("tbody");
+    rows.forEach(function (row) {
+      var tr = document.createElement("tr");
+      row.cells.forEach(function (cell, i) {
+        var td = document.createElement("td");
+        if (numericCols.indexOf(i) >= 0) td.className = "num";
+        if (cell && typeof cell === "object") {
+          td.textContent = cell.text;
+          if (cell.dim) {
+            var s = document.createElement("span");
+            s.className = "dim";
+            s.textContent = " " + cell.dim;
+            td.appendChild(s);
+          }
+          if (cell.tag) {
+            var g = document.createElement("span");
+            g.className = "tag";
+            g.textContent = cell.tag;
+            td.appendChild(g);
+          }
+        } else {
+          td.textContent = String(cell);
+        }
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    wrap.appendChild(table);
+    el.appendChild(wrap);
+  }
+
+  function wireCopy(btn, getPayload) {
+    btn.addEventListener("click", function () {
+      var text = "";
+      try { text = getPayload(); } catch (e) { return; }
+      if (!text) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () {
+          toast("결과를 복사했습니다");
+        }).catch(function () {
+          legacyCopy(text);
+        });
+      } else {
+        legacyCopy(text);
+      }
+    });
+  }
+
+  function legacyCopy(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+      toast("결과를 복사했습니다");
+    } catch (e) {
+      toast("복사에 실패했습니다");
+    }
+    document.body.removeChild(ta);
+  }
+
+  /* =========================================================
+     계산기 1 : Frequency → Band/Channel
+     ========================================================= */
+  var fState = { tt: "bt", std: "DH5", lastPayload: "" };
+
+  var fStdSeg = initSeg($("#std1"), "DH5", function (v) {
+    fState.std = v;
+    runFreq(false);
+  });
+
+  function setTestType(panel, tt) {
+    if (panel === "freq") {
+      fState.tt = tt;
+      $("#std1-field").hidden = tt === "wifi";
+      $("#std1-note").hidden = tt !== "wifi";
+      $("#freq-input").placeholder = tt === "bt" ? "예: 2402, 2441, 2480" : "예: 2412, 5180, 5955";
+      renderFreqChips();
+    } else {
+      cState.tt = tt;
+      $("#std2-field").hidden = tt === "wifi";
+      $("#std2-note").hidden = tt !== "wifi";
+      $("#bt-band-field").hidden = tt === "wifi";
+      $("#wifi-band-field").hidden = tt !== "wifi";
+      $("#ch-input").placeholder = tt === "bt" ? "예: 0, 1, 50, 100" : "예: 1, 6, 11 / 36, 100, 149";
+      renderChanChips();
+    }
+  }
+
+  var FREQ_EXAMPLES = {
+    bt: [
+      { label: "2.4GHz · Band 0", value: "2402, 2441, 2480", std: "DH5" },
+      { label: "5GHz · Band 1·2", value: "5180, 5500, 5725", std: "DH5" },
+      { label: "6GHz · Band 7", value: "6301, 6360, 6425", std: "DH5" },
+      { label: "BLE 3ch", value: "2402, 2426, 2480", std: "BLE" }
+    ],
+    wifi: [
+      { label: "2.4GHz", value: "2412, 2437, 2462" },
+      { label: "5GHz", value: "5180, 5500, 5745" },
+      { label: "6GHz", value: "5955, 6135, 7115" }
+    ]
+  };
+
+  function renderFreqChips() {
+    var box = $("#freq-chips");
+    box.textContent = "";
+    var list = FREQ_EXAMPLES[fState.tt];
+    list.forEach(function (ex) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip";
+      b.textContent = ex.label;
+      b.addEventListener("click", function () {
+        if (fState.tt === "bt" && ex.std) {
+          fState.std = ex.std;
+          fStdSeg.set(ex.std, true);
+        }
+        $("#freq-input").value = ex.value;
+        runFreq(true);
+        $("#freq-input").focus();
+      });
+      box.appendChild(b);
+    });
+  }
+
+  function runFreq(showEmptyError) {
+    var el = $("#freq-result");
+    var meta = $("#freq-meta");
+    var copyBtn = $("#freq-copy");
+    var raw = $("#freq-input").value.trim();
+    el.textContent = "";
+    meta.textContent = "";
+    copyBtn.hidden = true;
+    fState.lastPayload = "";
+
+    if (!raw) {
+      renderEmpty(el, "freq");
+      if (showEmptyError) toast("주파수를 입력해 주세요");
+      return;
+    }
+
+    var tokens = parseTokens(raw);
+    var rows = [];
+    var errors = [];
+    var isBt = fState.tt === "bt";
+
+    tokens.forEach(function (tok) {
+      var num = Number(tok);
+      if (!isFinite(num)) {
+        errors.push("'" + tok + "' 은 숫자가 아닙니다.");
+        return;
+      }
+      try {
+        if (isBt) {
+          rows.push(FreqCal.btFreqToChannel(num, fState.std));
+        } else {
+          rows.push(FreqCal.wifiFreqToChannel(num));
+        }
+      } catch (e) {
+        errors.push(e.message);
+      }
+    });
+
+    var label = isBt
+      ? "Bluetooth · " + (fState.std === "BLE" ? "BLE (2 MHz)" : "DH5 (1 MHz)")
+      : "Wi-Fi · 5 MHz 간격";
+    meta.textContent = label + " · " + rows.length + "건";
+
+    renderNotice(el, errors);
+    if (!rows.length) {
+      if (!errors.length) renderEmpty(el, "freq");
+      return;
+    }
+
+    var tableRows = rows.map(function (r) {
+      if (isBt) {
+        var note = r.bandName;
+        if (!r.exact) note += " · 중심 " + FreqCal.fmt(r.center) + " MHz";
+        return {
+          cells: [
+            FreqCal.fmt(r.freq),
+            r.band,
+            (r.exact ? "" : "≈") + r.channel,
+            note
+          ],
+          raw: ["Freq(MHz)", "Band", "Channel", "Note"],
+          values: [FreqCal.fmt(r.freq), String(r.band), String(r.channel), note]
+        };
+      }
+      var note2 = r.bandLabel;
+      if (!r.exact) note2 += " · 중심 " + FreqCal.fmt(r.center) + " MHz";
+      if (r.dfs) note2 += " · DFS";
+      if (r.band === "2.4") note2 += " · 비중첩 1/6/11";
+      return {
+        cells: [
+          FreqCal.fmt(r.freq),
+          r.bandLabel,
+          (r.exact ? "" : "≈") + r.channel,
+          note2
+        ],
+        raw: ["Freq(MHz)", "Band", "Channel", "Note"],
+        values: [FreqCal.fmt(r.freq), r.bandLabel, String(r.channel), note2]
+      };
+    });
+
+    renderTable(el, ["Frequency (MHz)", "Band", "Channel", "비고"], tableRows, [0, 2]);
+
+    var lines = ["Frequency (MHz)\tBand\tChannel\tNote"];
+    tableRows.forEach(function (row) { lines.push(row.values.join("\t")); });
+    fState.lastPayload = lines.join("\n");
+    copyBtn.hidden = false;
+  }
+
+  initSeg($("#tt1"), "bt", function (v) { setTestType("freq", v); runFreq(false); });
+  $("#freq-go").addEventListener("click", function () { runFreq(true); });
+  $("#freq-input").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); runFreq(true); }
+  });
+  var freqTimer = null;
+  $("#freq-input").addEventListener("input", function () {
+    clearTimeout(freqTimer);
+    freqTimer = setTimeout(function () { runFreq(false); }, 220);
+  });
+  wireCopy($("#freq-copy"), function () { return fState.lastPayload; });
+
+  /* =========================================================
+     계산기 2 : Band/Channel → Frequency
+     ========================================================= */
+  var cState = { tt: "bt", std: "DH5", wifiBand: "2.4", lastPayload: "" };
+
+  var cStdSeg = initSeg($("#std2"), "DH5", function (v) {
+    cState.std = v;
+    runChan(false);
+  });
+
+  initSeg($("#wband"), "2.4", function (v) {
+    cState.wifiBand = v;
+    runChan(false);
+  });
+
+  var CHAN_EXAMPLES = {
+    bt: [
+      { label: "Band 0 · 0,39,78", band: "0", ch: "0, 39, 78", std: "DH5" },
+      { label: "Band 2 · 0,62,125", band: "2", ch: "0, 62, 125", std: "DH5" },
+      { label: "Band 7 · 0,124", band: "7", ch: "0, 124", std: "DH5" },
+      { label: "BLE · 0,19,39", band: "0", ch: "0, 19, 39", std: "BLE" }
+    ],
+    wifi: [
+      { label: "2.4 · 1,6,11", band: "2.4", ch: "1, 6, 11" },
+      { label: "5 · 36,100,149", band: "5", ch: "36, 100, 149" },
+      { label: "6 · 1,37,69", band: "6", ch: "1, 37, 69" }
+    ]
+  };
+
+  function renderChanChips() {
+    var box = $("#ch-chips");
+    box.textContent = "";
+    var list = CHAN_EXAMPLES[cState.tt];
+    list.forEach(function (ex) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip";
+      b.textContent = ex.label;
+      b.addEventListener("click", function () {
+        if (cState.tt === "bt") {
+          if (ex.std) {
+            cState.std = ex.std;
+            cStdSeg.set(ex.std, true);
+          }
+          $("#band-input").value = ex.band;
+        } else {
+          cState.wifiBand = ex.band;
+          $$("#wband .seg-btn").forEach(function (btn) {
+            var on = btn.getAttribute("data-value") === ex.band;
+            btn.classList.toggle("is-active", on);
+            btn.setAttribute("aria-pressed", on ? "true" : "false");
+          });
+        }
+        $("#ch-input").value = ex.ch;
+        runChan(true);
+        $("#ch-input").focus();
+      });
+      box.appendChild(b);
+    });
+  }
+
+  function runChan(showEmptyError) {
+    var el = $("#chan-result");
+    var meta = $("#chan-meta");
+    var copyBtn = $("#chan-copy");
+    var chRaw = $("#ch-input").value.trim();
+    var bandRaw = $("#band-input").value.trim();
+    el.textContent = "";
+    meta.textContent = "";
+    copyBtn.hidden = true;
+    cState.lastPayload = "";
+
+    var isBt = cState.tt === "bt";
+    if (!chRaw && !bandRaw) {
+      renderEmpty(el, "chan");
+      if (showEmptyError) toast("밴드와 채널을 입력해 주세요");
+      return;
+    }
+    if (!chRaw) {
+      renderEmpty(el, "chan");
+      if (showEmptyError) toast("채널을 입력해 주세요");
+      return;
+    }
+    if (isBt && !bandRaw) {
+      renderEmpty(el, "chan");
+      if (showEmptyError) toast("밴드를 입력해 주세요");
+      return;
+    }
+
+    var bands = isBt ? parseTokens(bandRaw) : [cState.wifiBand];
+    var chTokens = parseTokens(chRaw);
+    var rows = [];
+    var errors = [];
+
+    if (bands.length * chTokens.length > 400) {
+      renderNotice(el, ["한 번에 400건까지만 계산합니다. 범위를 나눠 입력해 주세요."]);
+      return;
+    }
+
+    bands.forEach(function (b) {
+      chTokens.forEach(function (tok) {
+        var chNum = Number(tok);
+        if (!isFinite(chNum)) {
+          errors.push("'" + tok + "' 은 숫자가 아닙니다.");
+          return;
+        }
+        try {
+          if (isBt) {
+            rows.push(FreqCal.btChannelToFreq(Number(b), chNum, cState.std));
+          } else {
+            rows.push(FreqCal.wifiChannelToFreq(cState.wifiBand, chNum));
+          }
+        } catch (e) {
+          errors.push(e.message);
+        }
+      });
+    });
+
+    var label = isBt
+      ? "Bluetooth · " + (cState.std === "BLE" ? "BLE (2 MHz)" : "DH5 (1 MHz)")
+      : "Wi-Fi · " + (cState.wifiBand === "2.4" ? "2.4 GHz" : cState.wifiBand + " GHz");
+    meta.textContent = label + " · " + rows.length + "건";
+
+    renderNotice(el, errors);
+    if (!rows.length) return;
+
+    var tableRows = rows.map(function (r) {
+      var note = isBt ? r.bandName : (r.dfs ? "DFS" : "");
+      if (!isBt && r.band === "2.4") note = note ? note + " · 비중첩 1/6/11" : "비중첩 1/6/11";
+      return {
+        cells: [isBt ? r.band : r.bandLabel, r.channel, FreqCal.fmt(r.freq), note],
+        values: [String(isBt ? r.band : r.bandLabel), String(r.channel), FreqCal.fmt(r.freq), note]
+      };
+    });
+
+    renderTable(el, ["Band", "Channel", "Frequency (MHz)", "비고"], tableRows, [1, 2]);
+
+    var lines = ["Band\tChannel\tFrequency (MHz)\tNote"];
+    tableRows.forEach(function (row) { lines.push(row.values.join("\t")); });
+    cState.lastPayload = lines.join("\n");
+    copyBtn.hidden = false;
+  }
+
+  initSeg($("#tt2"), "bt", function (v) { setTestType("chan", v); runChan(false); });
+  $("#ch-go").addEventListener("click", function () { runChan(true); });
+  ["#ch-input", "#band-input"].forEach(function (sel) {
+    $(sel).addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); runChan(true); }
+    });
+  });
+  var chanTimer = null;
+  ["#ch-input", "#band-input"].forEach(function (sel) {
+    $(sel).addEventListener("input", function () {
+      clearTimeout(chanTimer);
+      chanTimer = setTimeout(function () { runChan(false); }, 220);
+    });
+  });
+  wireCopy($("#chan-copy"), function () { return cState.lastPayload; });
+
+  /* 초기 상태 */
+  renderFreqChips();
+  renderChanChips();
+  renderEmpty($("#freq-result"), "freq");
+  renderEmpty($("#chan-result"), "chan");
+
+  /* =========================================================
+     Wi-Fi 참조 표 : 탭 + 검색
+     ========================================================= */
+  var wifiTabBtns = $$("#wifi-tabs .seg-btn");
+  var tables = $$(".table-scroll[data-table]");
+  var searchEl = $("#tbl-search");
+  var countEl = $("#tbl-count");
+
+  function currentWifiTab() {
+    var active = wifiTabBtns.filter(function (b) { return b.getAttribute("aria-pressed") === "true"; })[0];
+    return active ? active.getAttribute("data-value") : "24";
+  }
+
+  function showWifiTable(tab) {
+    wifiTabBtns.forEach(function (b) {
+      var on = b.getAttribute("data-value") === tab;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    tables.forEach(function (t) {
+      t.hidden = t.getAttribute("data-table") !== tab;
+    });
+    applySearch(true);
+  }
+
+  function rowMatches(tr, q) {
+    if (!q) return true;
+    var ch = tr.getAttribute("data-ch") || "";
+    var fq = tr.getAttribute("data-freq") || "";
+    return ch === q || ch.indexOf(q) === 0 || fq.indexOf(q) === 0 || fq.replace(".", "").indexOf(q) === 0;
+  }
+
+  function applySearch(keepTab) {
+    var q = searchEl.value.trim();
+    var ql = q.toLowerCase();
+    var active = currentWifiTab();
+
+    if (ql) {
+      var best = null;
+      tables.forEach(function (t) {
+        var shown = 0;
+        $$("tbody tr", t).forEach(function (tr) {
+          var ok = rowMatches(tr, ql);
+          tr.classList.toggle("is-hidden", !ok);
+          if (ok) shown++;
+        });
+        t.setAttribute("data-hits", String(shown));
+        if (shown > 0 && !best) best = t.getAttribute("data-table");
+      });
+      if (best && best !== active && !keepTab) {
+        showWifiTable(best);
+        return;
+      }
+      if (best && best !== active) {
+        showWifiTable(best);
+        return;
+      }
+      if (!best) {
+        countEl.textContent = "일치하는 채널 없음";
+        return;
+      }
+      var cur = tables.filter(function (t) { return t.getAttribute("data-table") === currentWifiTab(); })[0];
+      countEl.textContent = cur ? cur.getAttribute("data-hits") + "건" : "";
+      return;
+    }
+
+    tables.forEach(function (t) {
+      $$("tbody tr", t).forEach(function (tr) { tr.classList.remove("is-hidden"); });
+    });
+    countEl.textContent = "채널 " + $$("tbody tr", tables.filter(function (t) {
+      return t.getAttribute("data-table") === currentWifiTab();
+    })[0]).length + "개";
+  }
+
+  wifiTabBtns.forEach(function (b) {
+    b.addEventListener("click", function () { showWifiTable(b.getAttribute("data-value")); });
+  });
+  searchEl.addEventListener("input", function () { applySearch(false); });
+  showWifiTable("24");
+
+  /* =========================================================
+     개인정보처리방침 모달
+     ========================================================= */
+  var dialog = $("#privacy-dialog");
+  $$("[data-open-privacy]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      if (typeof dialog.showModal === "function") dialog.showModal();
+      else dialog.setAttribute("open", "");
+    });
+  });
+  $("#privacy-close").addEventListener("click", function () { dialog.close(); });
+  dialog.addEventListener("click", function (e) {
+    if (e.target === dialog) dialog.close();
+  });
+})();
+</script>
+</body>
 </html>
